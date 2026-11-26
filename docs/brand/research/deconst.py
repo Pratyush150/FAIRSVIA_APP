@@ -1,6 +1,6 @@
 import re,subprocess,sys,os
-os.environ['PATH']='/home/nova-robotics/flutter/bin:'+os.environ['PATH']
-root='/home/nova-robotics/ubernav/'
+os.environ['PATH']='/home/nova-robotics/tools/mobile-sdk/flutter/bin:'+os.environ['PATH']
+root='/home/nova-robotics/pratyush/ubernav/'
 pkgs=['packages/design_system','packages/core','apps/rider_app','apps/driver_app','apps/admin_app']
 for it in range(8):
     total=0
