@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, Server } from 'http';
 import { AddressInfo } from 'net';
-import { StripePaymentProvider } from './stripe-payment.provider';
+import { STRIPE_APP_TAG, StripePaymentProvider } from './stripe-payment.provider';
 
 interface Hit {
   method?: string;
@@ -82,6 +82,32 @@ describe('StripePaymentProvider (real HTTP against a mock endpoint)', () => {
       expect(form.get('amount')).toBe('1234'); // dollars → cents
       expect(form.get('currency')).toBe('usd');
       expect(form.get('capture_method')).toBe('manual');
+    } finally {
+      server.close();
+    }
+  });
+
+  // The Stripe account is shared with RideVela: everything FAIRSVIA creates
+  // must be tagged so the two apps can be told apart in the dashboard.
+  it('tags every object it creates with metadata[app]=fairsvia', async () => {
+    const { base, server, hits } = await mockStripe();
+    try {
+      const provider = new StripePaymentProvider('sk_test_x', base);
+      await provider.authorize({ amount: 100, currency: 'INR', description: 'Trip abc' });
+      await provider.charge({ amount: 50, currency: 'INR' });
+      await provider.refund('pi_abc', 10);
+      await provider.createCustomer({ userId: 'u1' });
+      await provider.createConnectAccount({ userId: 'd1' });
+      await provider.createTransfer({ amount: 80, currency: 'INR', accountId: 'acct_1' });
+      expect(STRIPE_APP_TAG).toBe('fairsvia');
+      expect(hits).toHaveLength(6);
+      for (const h of hits) {
+        expect(new URLSearchParams(h.body).get('metadata[app]')).toBe('fairsvia');
+      }
+      const desc = (i: number) => new URLSearchParams(hits[i].body).get('description');
+      expect(desc(0)).toBe('FAIRSVIA – Trip abc');
+      expect(desc(1)).toBe('FAIRSVIA ride');
+      expect(desc(5)).toBe('FAIRSVIA driver payout');
     } finally {
       server.close();
     }

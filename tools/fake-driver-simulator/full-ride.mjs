@@ -7,6 +7,7 @@ import {
   once,
   onboardDriver,
   phone,
+  saveStripeTestCard,
   wait,
 } from './lib.mjs';
 
@@ -49,6 +50,12 @@ async function main() {
   // Against the dev stack with real Stripe keys a fresh rider has no card, so
   // run it there with PAYMENT_MODE=cash (card needs a saved card).
   const paymentMode = process.env.PAYMENT_MODE === 'cash' ? 'cash' : 'card';
+  // With real Stripe test keys, save Stripe's test card first (STRIPE_SECRET_KEY
+  // set) so the card path is exercised end to end against Stripe.
+  if (paymentMode === 'card' && process.env.STRIPE_SECRET_KEY) {
+    const cards = await saveStripeTestCard(rider.token);
+    console.log(`• rider saved Stripe test card (${cards.length ?? '?'} card(s))`);
+  }
   const trip = await api('/trips', {
     method: 'POST',
     token: rider.token,
@@ -185,17 +192,20 @@ async function main() {
   );
 
   // --- Tip: goes 100% to the driver payout ---
+  // TIP overrides the amount: on a US Stripe account an INR card charge must be
+  // worth at least US$0.50 (~₹45), so real-Stripe runs use TIP=50.
+  const tipAmount = Number(process.env.TIP ?? 25);
   const tipRes = await api(`/payments/${trip.id}/tip`, {
     method: 'POST',
     token: rider.token,
-    body: { amount: 25 },
+    body: { amount: tipAmount },
   });
-  assert(tipRes.tip === 25, 'tip recorded');
+  assert(tipRes.tip === tipAmount, 'tip recorded');
   assert(
-    tipRes.driverPayout === Math.round((expectedPayout + 25) * 100) / 100,
+    tipRes.driverPayout === Math.round((expectedPayout + tipAmount) * 100) / 100,
     'tip added fully to driver payout',
   );
-  console.log(`• tip $25 → driver payout now $${tipRes.driverPayout}`);
+  console.log(`• tip $${tipAmount} → driver payout now $${tipRes.driverPayout}`);
 
   // --- Two-way ratings ---
   const rated = await api(`/trips/${trip.id}/rating`, {
@@ -245,7 +255,7 @@ async function main() {
     assert(bal.balance > 0, 'ledger balance is positive after a paid ride');
     // For a card ride, the ledger holds the net payout + the tip.
     const expectedLedger =
-      Math.round((receipt.driverPayout + 25) * 100) / 100;
+      Math.round((receipt.driverPayout + tipAmount) * 100) / 100;
     assert(
       Math.abs(bal.balance - expectedLedger) < 0.01,
       `ledger balance $${bal.balance} === payout+tip $${expectedLedger}`,
@@ -344,7 +354,7 @@ async function main() {
 
   console.log(
     `\n✅ FULL RIDE OK — requested→matching→accepted→arrived→in_progress→completed` +
-      `\n   payment captured (split $${receipt.platformFee}/$${receipt.driverPayout}), tip $25, two-way ratings recorded` +
+      `\n   payment captured (split $${receipt.platformFee}/$${receipt.driverPayout}), tip $${tipAmount}, two-way ratings recorded` +
       `\n   driver earnings today: $${earnings.total} over ${earnings.trips} trip(s)`,
   );
 

@@ -97,6 +97,29 @@ services:
     depends_on:
       - backend
 
+  # Stripe webhooks for DEV (test mode): the Stripe CLI holds an outbound
+  # connection to Stripe and forwards events to the backend, so no public URL
+  # is needed. Opt-in: `docker compose -p fairsvia --profile stripe up -d`.
+  # Uses STRIPE_SECRET_KEY from backend/.env; the matching signing secret is
+  # STRIPE_WEBHOOK_SECRET (get it once with `stripe listen --print-secret`;
+  # it is stable per account). Production uses a dashboard webhook endpoint
+  # on the public HTTPS domain instead of this.
+  stripe_listener:
+    image: stripe/stripe-cli:latest
+    container_name: fairsvia_stripe_listener
+    restart: unless-stopped
+    profiles: ["stripe"]
+    env_file:
+      - ../backend/.env
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        exec stripe listen --skip-update --api-key "$$STRIPE_SECRET_KEY"
+        --events payment_intent.succeeded,payment_intent.payment_failed,account.updated
+        --forward-to http://backend:3000/api/v1/payments/webhook
+    depends_on:
+      - backend
+
   # Self-hosted OpenStreetMap routing + geocoding. Opt-in (profile
   # `own-routing`): the extracts are 3.7 GB plus a multi-GB Nominatim import,
   # more than this disk has free. Until they are enabled, backend/.env points

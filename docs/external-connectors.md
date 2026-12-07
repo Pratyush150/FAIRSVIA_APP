@@ -21,7 +21,7 @@ container **recreate** — not a code change.
 
 | # | Vendor | Purpose | Module | State |
 | --- | --- | --- | --- | --- |
-| 1 | **Stripe** | Card payments, payouts | `payments/` | 🟡 Live, webhooks broken |
+| 1 | **Stripe** | Card payments, payouts | `payments/` | 🟢 Test mode live, webhooks working (2026-12-07) |
 | 2 | **Google Maps** | Routing, ETA, geocoding | `geo/` | 🟢 Live |
 | 3 | **Google FCM** | Push notifications | `notifications/` | 🔴 Mock |
 | 4 | **AWS** | SNS (SMS) + SES (email) | `auth/sms/`, `email/` | 🔴 Mock (creds present) |
@@ -34,39 +34,49 @@ Twilio and AWS SNS are **alternatives**, selected by `SMS_PROVIDER`
 
 ---
 
-## 1. Stripe — 🟡 live, but half-wired
+## 1. Stripe — 🟢 test mode live, webhooks working (2026-12-07)
 
-Charges work. **Webhooks do not.**
-
-`STRIPE_WEBHOOK_SECRET` is absent, and `handleWebhook()` fails closed:
-
-```ts
-if (!secret) throw new BadRequestException('Stripe webhooks are not configured');
-```
-
-Good security posture — it does not silently skip verification — but it means
-**every Stripe webhook is rejected**. Async events never reach the app:
-`payment_intent.succeeded`, refunds settling, disputes, payout status.
-
-Payments still capture synchronously, so this is invisible in testing and
-becomes visible in production as payment records that never reach their final
-state.
+**Shared account.** One Stripe account serves FAIRSVIA and RideVela (owner's
+decision, 2026-12-07): `acct_1UfNVHLN8viAWqzZ`, a **US** account, sandbox / test
+mode. Everything FAIRSVIA creates is tagged `metadata[app]=fairsvia` and ride
+payments are described "FAIRSVIA – Ride <tripId>" / "FAIRSVIA – Tip …"
+(`stripe-payment.provider.ts`, `STRIPE_APP_TAG`), so the two apps can be told
+apart in the dashboard. Webhooks for the other app's objects match no row
+here and are no-ops.
 
 | Key | State |
 | --- | --- |
-| `STRIPE_SECRET_KEY` | SET (test) |
-| `STRIPE_PUBLISHABLE_KEY` | SET (test) |
-| `STRIPE_WEBHOOK_SECRET` | **absent — the gap** |
-| `STRIPE_CONNECT_RETURN_URL` | defaults to `fairsvia-driver://connect/return` |
-| `STRIPE_CONNECT_REFRESH_URL` | defaults to `fairsvia-driver://connect/refresh` |
+| `STRIPE_SECRET_KEY` | SET (`sk_test_`, backend/.env, gitignored) |
+| `STRIPE_PUBLISHABLE_KEY` | **empty — needed for the rider app's card screen** |
+| `STRIPE_WEBHOOK_SECRET` | SET (Stripe CLI signing secret; stable per account) |
+| `STRIPE_CONNECT_RETURN_URL` | `fairsviaapp-driver://connect/return` |
+| `STRIPE_CONNECT_REFRESH_URL` | `fairsviaapp-driver://connect/refresh` |
 
-**To finish:**
-1. Create a webhook endpoint in the Stripe dashboard → `POST /api/v1/payments/webhook`
-2. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`
-3. Recreate the container; confirm a test event is accepted
-4. Note: the endpoint must be publicly reachable over **HTTPS** — blocked on TLS
-5. Before going live: swap test keys for live keys, and verify the two Connect
-   deep-link URLs match the shipped driver app scheme
+**Webhooks in dev:** the opt-in `stripe_listener` compose service (Stripe CLI)
+forwards `payment_intent.succeeded`, `payment_intent.payment_failed` and
+`account.updated` to `/api/v1/payments/webhook` — no public URL needed:
+`cd infra && docker compose -p fairsvia --profile stripe up -d`.
+Production instead needs a dashboard webhook endpoint on the public HTTPS
+domain, with its own signing secret.
+
+**Verified 2026-12-07** (`tools/fake-driver-simulator`,
+`STRIPE_SECRET_KEY=sk_test_… TIP=50 node full-ride.mjs`): Stripe test card
+saved through a real SetupIntent, ride authorised + captured in INR, ₹50 tip
+charged, ₹5 admin refund, all four webhook deliveries 200, every object tagged
+`app=fairsvia` in Stripe.
+
+**Known limits of a US account charging INR:**
+- Every card charge must be worth at least **US$0.50 (~₹45)**. The India tip
+  preset ₹20 and any custom tip under ~₹45 are **rejected by Stripe** (seen:
+  "Amount must convert to at least 50 cents. ₹25.00 converts to approximately
+  $0.27"). Needs a product decision (presets ₹50/100/200, or a clear minimum).
+- Live payments for an Indian business: Stripe India is invite-only for new
+  businesses and Connect payouts to Indian bank accounts are not available,
+  so live go-live likely needs an Indian gateway (Razorpay/Cashfree). Test
+  mode is unaffected.
+
+**Before going live:** live keys, a dashboard webhook on HTTPS, verify the two
+Connect deep-link URLs match the shipped driver app scheme.
 
 ---
 
@@ -213,7 +223,7 @@ written — it is a compliance and commercial one:
 | 2 | **AWS SES production access** — request now | ~24h wait | external approval |
 | 3 | **AWS SNS/SES** — flip the two switches | minutes | nothing |
 | 4 | **FCM Android** — service account JSON | ~1 hour | Firebase access |
-| 5 | **Stripe webhooks** — signing secret | ~30 min | needs public HTTPS |
+| 5 | **Stripe webhooks** — ✅ dev done via Stripe CLI; prod needs dashboard endpoint | ~30 min | needs public HTTPS |
 | 6 | **Google Maps** — quota cap, billing alert, key restriction | ~1 hour | nothing |
 | 7 | **FCM iOS** — APNs key, plist, entitlement, client wiring | ~half day | **needs a Mac** |
 | 8 | **Stripe live keys** — swap test → live | ~30 min | launch readiness |
