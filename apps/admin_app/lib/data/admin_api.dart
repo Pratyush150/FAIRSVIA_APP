@@ -166,7 +166,8 @@ class AdminTrip {
 class AdminUser {
   const AdminUser({
     required this.id,
-    required this.phone,
+    this.phone,
+    this.email,
     required this.role,
     required this.ratingAvg,
     required this.ratingCount,
@@ -175,7 +176,15 @@ class AdminUser {
   });
 
   final String id;
-  final String phone;
+
+  /// Contact number; null for an email sign-in that hasn't added one.
+  final String? phone;
+
+  /// Sign-in email (null for phone sign-ins without one).
+  final String? email;
+
+  /// What to show for the account: phone, else email.
+  String get contact => phone ?? email ?? '—';
   final String role;
   final double ratingAvg;
   final int ratingCount;
@@ -184,7 +193,8 @@ class AdminUser {
 
   factory AdminUser.fromJson(Map<String, dynamic> j) => AdminUser(
         id: j['id'] as String,
-        phone: j['phone'] as String,
+        phone: j['phone'] as String?,
+        email: j['email'] as String?,
         role: j['role'] as String? ?? 'rider',
         ratingAvg: (j['ratingAvg'] as num?)?.toDouble() ?? 5,
         ratingCount: (j['ratingCount'] as num?)?.toInt() ?? 0,

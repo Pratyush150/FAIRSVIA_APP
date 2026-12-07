@@ -8,7 +8,7 @@ import 'package:equatable/equatable.dart';
 class AppUser extends Equatable {
   const AppUser({
     required this.id,
-    required this.phone,
+    this.phone,
     required this.role,
     this.email,
     this.fullName,
@@ -18,7 +18,9 @@ class AppUser extends Equatable {
   });
 
   final String id;
-  final String phone;
+  /// Contact number. Null for accounts that signed in by email and have not
+  /// added one yet.
+  final String? phone;
   final String role;
   final String? email;
   final String? fullName;
@@ -32,7 +34,7 @@ class AppUser extends Equatable {
   factory AppUser.fromJson(Map<String, dynamic> json) {
     return AppUser(
       id: json['id'] as String,
-      phone: json['phone'] as String,
+      phone: json['phone'] as String?,
       role: json['role'] as String? ?? 'rider',
       email: json['email'] as String?,
       fullName: json['fullName'] as String?,
@@ -54,13 +56,14 @@ class AppUser extends Equatable {
       };
 
   AppUser copyWith({
+    String? phone,
     String? email,
     String? fullName,
     String? photoUrl,
   }) {
     return AppUser(
       id: id,
-      phone: phone,
+      phone: phone ?? this.phone,
       role: role,
       email: email ?? this.email,
       fullName: fullName ?? this.fullName,

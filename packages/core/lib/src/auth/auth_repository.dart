@@ -11,15 +11,16 @@ class AuthRepository {
   final AuthRemoteDataSource _remote;
   final TokenStorage _storage;
 
-  /// Request an OTP; returns the dev code when the backend is in dev mode.
-  Future<String?> requestOtp(String phone) async {
-    final result = await _remote.requestOtp(phone);
+  /// Request a sign-in code for an email address or phone number; returns
+  /// the dev code when the backend echoes it (local dev only).
+  Future<String?> requestOtp(String identifier) async {
+    final result = await _remote.requestOtp(identifier);
     return result.devCode;
   }
 
   /// Verify an OTP, persist the tokens, and return the authenticated user.
-  Future<AppUser> verifyOtp(String phone, String code) async {
-    final session = await _remote.verifyOtp(phone, code);
+  Future<AppUser> verifyOtp(String identifier, String code) async {
+    final session = await _remote.verifyOtp(identifier, code);
     await _storage.save(session.tokens);
     await _storage.cacheUser(session.user);
     return session.user;

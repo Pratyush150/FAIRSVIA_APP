@@ -21,11 +21,24 @@ String localExamplePhone(Market market) {
       : ex;
 }
 
-/// Phone number entry — step 1 of the OTP login flow. Shared across apps.
+/// A plausible email address: something@domain.tld, no spaces.
+bool isValidEmail(String v) =>
+    RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$').hasMatch(v.trim());
+
+/// Step 1 of sign-in, shared across apps: the email address (default, a code
+/// by email) or, with `--dart-define=LOGIN_METHOD=phone`, the phone number
+/// (a code by SMS). See [AppConfig.loginMethod].
 class PhoneEntryPage extends StatefulWidget {
-  const PhoneEntryPage({super.key, this.title = AppBrand.name});
+  const PhoneEntryPage({super.key, this.title = AppBrand.name, this.emailOverride});
 
   final String title;
+
+  /// Forces email (true) or phone (false) sign-in; null follows the build's
+  /// [AppConfig.loginMethod]. Tests use it.
+  final bool? emailOverride;
+
+  /// Whether this screen asks for an email address (else a phone number).
+  bool get email => emailOverride ?? AppConfig.emailSignIn;
 
   @override
   State<PhoneEntryPage> createState() => _PhoneEntryPageState();
@@ -52,10 +65,17 @@ class _PhoneEntryPageState extends State<PhoneEntryPage> {
     super.dispose();
   }
 
+  bool _isValid(String v) =>
+      widget.email ? isValidEmail(v) : Market.current.toE164(v) != null;
+
   void _submit(BuildContext context) {
-    final phone = Market.current.toE164(_controller.text);
-    if (phone == null) return;
-    context.read<AuthBloc>().add(AuthOtpRequested(phone));
+    final String? id = widget.email
+        ? (isValidEmail(_controller.text)
+              ? _controller.text.trim().toLowerCase()
+              : null)
+        : Market.current.toE164(_controller.text);
+    if (id == null) return;
+    context.read<AuthBloc>().add(AuthOtpRequested(id));
   }
 
   @override
@@ -120,55 +140,87 @@ class _PhoneEntryPageState extends State<PhoneEntryPage> {
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           Text(
-                            'Enter your phone number and we\'ll text you a code to sign in.',
+                            widget.email
+                                ? 'Enter your email and we\'ll send you a code to sign in.'
+                                : 'Enter your phone number and we\'ll text you a code to sign in.',
                             style: theme.textTheme.bodyLarge?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(height: AppSpacing.xxl),
                           Text(
-                            'Phone number',
+                            widget.email ? 'Email address' : 'Phone number',
                             style: theme.textTheme.labelLarge?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          TextField(
-                            key: const Key('phone-field'),
-                            controller: _controller,
-                            keyboardType: TextInputType.phone,
-                            autofocus: true,
-                            autofillHints: const [
-                              AutofillHints.telephoneNumberNational,
-                            ],
-                            style: theme.textTheme.titleMedium,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'[0-9+ ]'),
+                          if (widget.email)
+                            TextField(
+                              key: const Key('email-field'),
+                              controller: _controller,
+                              keyboardType: TextInputType.emailAddress,
+                              autofocus: true,
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              textCapitalization: TextCapitalization.none,
+                              autofillHints: const [AutofillHints.email],
+                              style: theme.textTheme.titleMedium,
+                              decoration: const InputDecoration(
+                                hintText: 'you@example.com',
+                                prefixIcon: Icon(
+                                  PhosphorIconsRegular.envelopeSimple,
+                                ),
                               ),
-                            ],
-                            decoration: InputDecoration(
-                              hintText: localExamplePhone(Market.current),
-                              // Fixed, not editable: the build's market decides
-                              // the country code (toE164 adds it on submit).
-                              prefixIcon: const _DialCodeChip(),
-                              prefixIconConstraints: const BoxConstraints(),
+                              onChanged: (v) =>
+                                  setState(() => _valid = _isValid(v)),
+                              onSubmitted: _valid
+                                  ? (_) => _submit(context)
+                                  : null,
+                            )
+                          else
+                            TextField(
+                              key: const Key('phone-field'),
+                              controller: _controller,
+                              keyboardType: TextInputType.phone,
+                              autofocus: true,
+                              autofillHints: const [
+                                AutofillHints.telephoneNumberNational,
+                              ],
+                              style: theme.textTheme.titleMedium,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'[0-9+ ]'),
+                                ),
+                              ],
+                              decoration: InputDecoration(
+                                hintText: localExamplePhone(Market.current),
+                                // Fixed, not editable: the build's market decides
+                                // the country code (toE164 adds it on submit).
+                                prefixIcon: const _DialCodeChip(),
+                                prefixIconConstraints: const BoxConstraints(),
+                              ),
+                              onChanged: (v) => setState(
+                                // A local number gets the market's country code; one
+                                // typed with '+' is taken as international.
+                                () => _valid = _isValid(v),
+                              ),
+                              onSubmitted: _valid
+                                  ? (_) => _submit(context)
+                                  : null,
                             ),
-                            onChanged: (v) => setState(
-                              // A local number gets the market's country code; one
-                              // typed with '+' is taken as international.
-                              () => _valid = Market.current.toE164(v) != null,
-                            ),
-                            onSubmitted: _valid
-                                ? (_) => _submit(context)
-                                : null,
-                          ),
                           if (_controller.text.trim().isNotEmpty &&
                               !_valid) ...[
                             const SizedBox(height: AppSpacing.xs),
                             Text(
-                              'Enter a mobile number, e.g. '
-                              '${localExamplePhone(Market.current)}.',
+                              widget.email
+                                  ? 'Enter a valid email address, e.g. you@example.com.'
+                                  : 'Enter a mobile number, e.g. '
+                                        '${localExamplePhone(Market.current)}.',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: AppColors.error,
                               ),
@@ -255,10 +307,7 @@ class _DialCodeChip extends StatelessWidget {
     final theme = Theme.of(context);
     final market = Market.current;
     return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpacing.sm,
-        right: AppSpacing.sm,
-      ),
+      padding: const EdgeInsets.only(left: AppSpacing.sm, right: AppSpacing.sm),
       child: Container(
         key: const Key('dial-code-chip'),
         padding: const EdgeInsets.symmetric(
