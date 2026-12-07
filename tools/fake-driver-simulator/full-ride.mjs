@@ -16,8 +16,15 @@ function assert(cond, msg) {
 }
 
 async function main() {
-  const pickup = { lat: 25.7743, lng: -80.1937 };
-  const dropoff = { lat: 25.7806, lng: -80.2420 };
+  // PICKUP / DROPOFF="lat,lng" override the default (Miami) points, e.g. to
+  // stay inside the loaded map when geo runs on the local OSRM extract
+  // (Pune: PICKUP=18.5204,73.8567 DROPOFF=18.5314,73.8446).
+  const pt = (v, lat, lng) => {
+    const [a, b] = (v ?? '').split(',').map(Number);
+    return Number.isFinite(a) && Number.isFinite(b) ? { lat: a, lng: b } : { lat, lng };
+  };
+  const pickup = pt(process.env.PICKUP, 25.7743, -80.1937);
+  const dropoff = pt(process.env.DROPOFF, 25.7806, -80.2420);
 
   // --- Driver: login, onboard, connect, go online near the pickup ---
   const driver = await login(phone('90'));
