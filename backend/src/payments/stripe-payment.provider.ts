@@ -64,6 +64,10 @@ export class StripePaymentProvider implements PaymentProvider {
     const data = await this.post('/payment_intents', body, {
       idempotencyKey: params.idempotencyKey,
     });
+    // Only `requires_capture` is a real hold. A card that needs 3-D Secure
+    // comes back `requires_action` with NOTHING held — reporting that as
+    // authorized booked rides whose payment then failed at the end.
+    await this.expectStatus(data, ['requires_capture']);
     return { intentId: data.id as string, status: 'authorized' };
   }
 
@@ -96,7 +100,30 @@ export class StripePaymentProvider implements PaymentProvider {
     const data = await this.post('/payment_intents', body, {
       idempotencyKey: params.idempotencyKey,
     });
+    // `processing` settles through the payment_intent.* webhooks; anything
+    // else (requires_action, requires_payment_method) collected nothing — a
+    // tip or fee must not be recorded as paid.
+    await this.expectStatus(data, ['succeeded', 'processing']);
     return { intentId: data.id as string, status: 'captured' };
+  }
+
+  /**
+   * Treat an intent Stripe did not complete like a decline: cancel it (so no
+   * half-finished intent lingers or completes later behind our back) and
+   * throw ProviderRejectedException, which every caller already handles as a
+   * refused card. Our off-session flow can't run a 3-D Secure challenge.
+   */
+  private async expectStatus(data: { id?: string; status?: string }, ok: string[]): Promise<void> {
+    const status = String(data.status ?? '');
+    if (ok.includes(status)) return;
+    if (data.id && status !== 'canceled') {
+      await this.post(`/payment_intents/${data.id}/cancel`, {}).catch(() => undefined);
+    }
+    throw new ProviderRejectedException(
+      status === 'requires_action'
+        ? 'This card needs bank verification (3-D Secure) — please use another card'
+        : `Card payment not completed (${status || 'unknown'})`,
+    );
   }
 
   async refund(

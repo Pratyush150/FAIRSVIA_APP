@@ -12,6 +12,8 @@ interface Hit {
 }
 
 /** A mock Stripe that records every request and replies per-path. */
+const nextStatus: { value: string | null } = { value: null };
+
 async function mockStripe(): Promise<{
   base: string;
   server: Server;
@@ -40,7 +42,15 @@ async function mockStripe(): Promise<{
       res.writeHead(200, { 'Content-Type': 'application/json' });
       // Path-aware bodies so the customer/setup-intent/card-list flows parse.
       const url = req.url ?? '';
-      let payload: Record<string, unknown> = { id: 'pi_mock_123', status: 'succeeded' };
+      let payload: Record<string, unknown> = {
+        id: 'pi_mock_123',
+        // A manual-capture intent that worked is `requires_capture`.
+        status: url === '/payment_intents' && body.includes('capture_method=manual') ? 'requires_capture' : 'succeeded',
+      };
+      if (nextStatus.value && url === '/payment_intents') {
+        payload = { id: 'pi_mock_3ds', status: nextStatus.value };
+        nextStatus.value = null;
+      }
       if (url.startsWith('/customers')) payload = { id: 'cus_mock_1' };
       else if (url.startsWith('/ephemeral_keys')) payload = { id: 'ek_1', secret: 'ek_secret_1' };
       else if (url.startsWith('/setup_intents')) {
@@ -283,6 +293,33 @@ describe('StripePaymentProvider (real HTTP against a mock endpoint)', () => {
       expect(form.get('amount')).toBe('1250');
       expect(form.get('destination')).toBe('acct_mock_1');
       expect(hits[0].idem).toBe('pay-1');
+    } finally {
+      server.close();
+    }
+  });
+
+  it('a hold that needs 3-D Secure is a decline, not an authorization (and is cancelled)', async () => {
+    const { base, server, hits } = await mockStripe();
+    try {
+      const provider = new StripePaymentProvider('sk_test_x', base);
+      nextStatus.value = 'requires_action';
+      await expect(
+        provider.authorize({ amount: 25, currency: 'USD', customerRef: 'cus_1', methodRef: 'pm_3ds' }),
+      ).rejects.toThrow(/bank verification/);
+      expect(hits.map((h) => h.url)).toContain('/payment_intents/pi_mock_3ds/cancel');
+    } finally {
+      server.close();
+    }
+  });
+
+  it('a tip or fee that did not complete is not recorded as captured', async () => {
+    const { base, server } = await mockStripe();
+    try {
+      const provider = new StripePaymentProvider('sk_test_x', base);
+      nextStatus.value = 'requires_payment_method';
+      await expect(
+        provider.charge({ amount: 3, currency: 'USD', customerRef: 'cus_1', methodRef: 'pm_x' }),
+      ).rejects.toThrow(/not completed/);
     } finally {
       server.close();
     }
