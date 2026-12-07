@@ -25,6 +25,27 @@ export interface AppConfig {
      *  On-network requests are unaffected. */
     publicEchoPhones: string[];
   };
+  /** Which sign-in methods the API accepts: `email` (code by email) and/or
+   *  `phone` (code by SMS). The apps currently sign in by email only. Dev
+   *  default: both (the simulators and load tests sign in by phone); production
+   *  default: email only. */
+  loginChannels: string[];
+  /** Email sign-in codes are echoed back only with the mock email provider
+   *  outside production (tests, local dev). A real provider never echoes. */
+  emailOtpDevEcho: boolean;
+  /** Emails promoted to the admin role on sign-in (like ADMIN_PHONES). */
+  adminEmails: string[];
+  /** SMTP relay for EMAIL_PROVIDER=smtp (e.g. Gmail / Google Workspace with an
+   *  app password, Brevo, Zoho). `secure` = implicit TLS (port 465); otherwise
+   *  STARTTLS is required. */
+  smtp: {
+    host: string;
+    port: number;
+    secure: boolean;
+    user: string;
+    pass: string;
+    from: string;
+  };
   smsProvider: string;
   /** Twilio SMS credentials + endpoint. `baseUrl` defaults to the real Twilio
    *  host but can be pointed at a local mock endpoint for testing. */
@@ -81,8 +102,8 @@ export interface AppConfig {
   /** AWS region + IAM credentials shared by SNS (SMS) and SES (email). Empty
    *  keys select the mock providers. */
   aws: { region: string; accessKeyId: string; secretAccessKey: string };
-  /** Transactional email provider: `ses` (real, when AWS creds + SES_FROM set)
-   *  or `mock`. */
+  /** Transactional email provider: `smtp` (SMTP_* settings), `ses` (real,
+   *  when AWS creds + SES_FROM set) or `mock`. */
   emailProvider: string;
   /** Verified SES sender address used as the From on outgoing email. */
   sesFrom: string;
@@ -136,6 +157,21 @@ export default (): AppConfig => {
   // The OTP is only ever echoed back to the caller with the mock provider in a
   // non-production env — a real provider (or production) never reveals codes.
   const otpDevEcho = !isProd && smsProvider === 'mock';
+  const emailProvider = process.env.EMAIL_PROVIDER ?? 'mock';
+  const loginChannels = (process.env.LOGIN_CHANNELS ?? (isProd ? 'email' : 'email,phone'))
+    .split(',')
+    .map((c) => c.trim().toLowerCase())
+    .filter((c) => c === 'email' || c === 'phone');
+  const smtp = {
+    host: process.env.SMTP_HOST ?? '',
+    port: parseInt(process.env.SMTP_PORT ?? '587', 10),
+    secure: (process.env.SMTP_SECURE ?? '') === 'true',
+    user: process.env.SMTP_USER ?? '',
+    // Google shows app passwords in groups of four ("abcd efgh ..."); spaces
+    // are never part of one, so they are dropped.
+    pass: (process.env.SMTP_PASS ?? '').replace(/\s+/g, ''),
+    from: process.env.SMTP_FROM ?? '',
+  };
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY ?? '';
   const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET ?? '';
   // Dev default: auto-verify drivers (no admin in the loop). Production must
@@ -167,8 +203,20 @@ export default (): AppConfig => {
     // only way to log in — force a real provider so OTPs actually reach users
     // and are never echoed. Empty/unknown values fall back to mock in the
     // provider factory, so reject those too.
-    if (!smsProvider || smsProvider === 'mock') {
-      problems.push('SMS_PROVIDER must be a real provider (not empty or "mock")');
+    if (loginChannels.length === 0) {
+      problems.push('LOGIN_CHANNELS has no valid channel (use "email" and/or "phone")');
+    }
+    if (loginChannels.includes('phone') && (!smsProvider || smsProvider === 'mock')) {
+      problems.push('SMS_PROVIDER must be a real provider (not empty or "mock") while phone sign-in is on');
+    }
+    // Same reasoning for email sign-in: the mock never delivers a code.
+    if (loginChannels.includes('email')) {
+      if (emailProvider !== 'smtp' && emailProvider !== 'ses') {
+        problems.push('EMAIL_PROVIDER must be "smtp" or "ses" while email sign-in is on');
+      }
+      if (emailProvider === 'smtp' && (!smtp.host || !smtp.user || !smtp.pass || !smtp.from)) {
+        problems.push('SMTP_HOST, SMTP_USER, SMTP_PASS and SMTP_FROM must all be set for EMAIL_PROVIDER=smtp');
+      }
     }
     // An empty STRIPE_SECRET_KEY silently selects the MockPaymentProvider in
     // payments.module.ts — every ride would "succeed" without charging anyone.
@@ -259,7 +307,14 @@ export default (): AppConfig => {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? '',
     secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? '',
   },
-  emailProvider: process.env.EMAIL_PROVIDER ?? 'mock',
+  emailProvider,
+  loginChannels,
+  emailOtpDevEcho: !isProd && emailProvider === 'mock',
+  adminEmails: (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.length > 0),
+  smtp,
   sesFrom: process.env.SES_FROM ?? 'noreply@rideapp.example.com',
   supportNotifyEmail: process.env.SUPPORT_NOTIFY_EMAIL ?? '',
   emergencyNumbers: parseEmergencyNumbers(

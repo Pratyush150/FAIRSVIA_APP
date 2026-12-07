@@ -1063,7 +1063,7 @@ export class PaymentsService {
       userId,
       email: user.email ?? undefined,
       name: user.fullName ?? undefined,
-      phone: user.phone,
+      phone: user.phone ?? undefined,
     });
     await this.prisma.user.update({
       where: { id: userId },

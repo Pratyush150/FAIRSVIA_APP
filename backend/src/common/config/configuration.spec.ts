@@ -44,7 +44,7 @@ describe('configuration production guard', () => {
     );
   });
 
-  it('throws when SMS_PROVIDER is mock in production', () => {
+  it('throws when SMS_PROVIDER is mock in production with phone sign-in on', () => {
     withEnv(
       {
         NODE_ENV: 'production',
@@ -52,6 +52,7 @@ describe('configuration production guard', () => {
         JWT_REFRESH_SECRET: STRONG_B,
         DATABASE_URL: 'postgres://x',
         SMS_PROVIDER: 'mock',
+        LOGIN_CHANNELS: 'phone',
       },
       () => expect(() => loadConfig()).toThrow(/SMS_PROVIDER/),
     );
@@ -67,7 +68,44 @@ describe('configuration production guard', () => {
     STRIPE_SECRET_KEY: 'sk_live_x',
     STRIPE_WEBHOOK_SECRET: 'whsec_x',
     DRIVER_AUTO_VERIFY: 'false',
+    EMAIL_PROVIDER: 'smtp',
+    SMTP_HOST: 'smtp.example.com',
+    SMTP_USER: 'support@example.com',
+    SMTP_PASS: 'abcd efgh ijkl mnop',
+    SMTP_FROM: 'FAIRSVIA <support@example.com>',
   };
+
+  it('defaults to email-only sign-in in production and strips app-password spaces', () => {
+    withEnv({ ...PROD_OK, LOGIN_CHANNELS: undefined, SMS_PROVIDER: 'mock' }, () => {
+      const c = loadConfig();
+      expect(c.loginChannels).toEqual(['email']);
+      expect(c.emailOtpDevEcho).toBe(false);
+      expect(c.smtp.pass).toBe('abcdefghijklmnop');
+    });
+  });
+
+  it('refuses email sign-in in production with the mock email provider', () => {
+    withEnv({ ...PROD_OK, EMAIL_PROVIDER: 'mock' }, () =>
+      expect(() => loadConfig()).toThrow(/EMAIL_PROVIDER/),
+    );
+  });
+
+  it('refuses EMAIL_PROVIDER=smtp in production without SMTP settings', () => {
+    withEnv({ ...PROD_OK, SMTP_PASS: '' }, () =>
+      expect(() => loadConfig()).toThrow(/SMTP_HOST, SMTP_USER, SMTP_PASS and SMTP_FROM/),
+    );
+  });
+
+  it('dev defaults: both sign-in methods, email code echoed only with the mock', () => {
+    withEnv({ NODE_ENV: 'development', LOGIN_CHANNELS: undefined, EMAIL_PROVIDER: undefined }, () => {
+      const c = loadConfig();
+      expect(c.loginChannels).toEqual(['email', 'phone']);
+      expect(c.emailOtpDevEcho).toBe(true);
+    });
+    withEnv({ NODE_ENV: 'development', EMAIL_PROVIDER: 'smtp' }, () => {
+      expect(loadConfig().emailOtpDevEcho).toBe(false);
+    });
+  });
 
   it('boots with valid production config and disables the OTP echo', () => {
     withEnv(PROD_OK, () => {

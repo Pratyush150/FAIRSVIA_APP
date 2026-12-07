@@ -26,6 +26,28 @@ export class EmailService {
     }
   }
 
+  /**
+   * The sign-in code. Unlike receipts this one THROWS on failure: a code that
+   * never arrives must surface as an error to the person waiting for it.
+   */
+  async sendSignInCode(to: string, code: string, ttlMinutes: number): Promise<void> {
+    await this.provider.send({
+      to,
+      subject: `${code} is your ${BRAND_NAME} sign-in code`,
+      html:
+        `<div style="font-family:sans-serif;max-width:420px">` +
+        `<h2 style="margin:0 0 12px">Your ${BRAND_NAME} sign-in code</h2>` +
+        `<p style="font-size:32px;letter-spacing:6px;font-weight:700;margin:8px 0">${code}</p>` +
+        `<p>It expires in ${ttlMinutes} minutes.</p>` +
+        `<p style="color:#666">If you didn't try to sign in, you can ignore this email. ` +
+        `Never share this code with anyone, including ${BRAND_NAME} staff.</p>` +
+        `</div>`,
+      text:
+        `Your ${BRAND_NAME} sign-in code is ${code}. It expires in ${ttlMinutes} minutes. ` +
+        `If you didn't try to sign in, ignore this email. Never share this code with anyone.`,
+    });
+  }
+
   /** Trip receipt email. No-op-safe if the rider has no email on file. */
   async sendReceipt(
     to: string | null | undefined,

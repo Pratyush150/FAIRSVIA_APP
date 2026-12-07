@@ -4,6 +4,7 @@ import { cameViaPublicEdge } from '../common/public-edge';
 import { AuthService } from './auth.service';
 import { RequestOtpDto } from './dto/request-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { RequestEmailOtpDto, VerifyEmailOtpDto } from './dto/email-otp.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { LogoutDto } from './dto/logout.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -24,6 +25,20 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   verifyOtp(@Body() dto: VerifyOtpDto) {
     return this.auth.verifyOtp(dto.phone, dto.code);
+  }
+
+  /** Email sign-in, step 1: email a one-time code. */
+  @Post('email/request')
+  @HttpCode(HttpStatus.OK)
+  requestEmailOtp(@Body() dto: RequestEmailOtpDto) {
+    return this.auth.requestEmailOtp(dto.email);
+  }
+
+  /** Email sign-in, step 2: exchange the code for a session. */
+  @Post('email/verify')
+  @HttpCode(HttpStatus.OK)
+  verifyEmailOtp(@Body() dto: VerifyEmailOtpDto) {
+    return this.auth.verifyEmailOtp(dto.email, dto.code);
   }
 
   @Post('refresh')
