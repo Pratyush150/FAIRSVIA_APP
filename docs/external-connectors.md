@@ -27,6 +27,7 @@ container **recreate** — not a code change.
 | 4 | **AWS** | SNS (SMS) + SES (email) | `auth/sms/`, `email/` | 🔴 Mock (creds present) |
 | 5 | **Twilio** | SMS (alternative to SNS) | `auth/sms/` | 🔴 Mock |
 | 6 | **Checkr** | Driver background checks | `background/` | 🔴 Mock |
+| 7 | **Gmail SMTP** | Sign-in codes by email (and receipts) | `email/`, `auth/` | 🟢 Live (2026-12-07) |
 
 Twilio and AWS SNS are **alternatives**, selected by `SMS_PROVIDER`
 (`twilio` | `sns` | `mock`). Only one will ever be used, so in practice this is
@@ -214,6 +215,35 @@ written — it is a compliance and commercial one:
 **Start this first — it has the longest lead time of anything on this page.**
 
 ---
+
+## 7. Email sign-in over SMTP — 🟢 live (2026-12-07)
+
+The apps sign in **by email**: `POST /auth/email/request` emails a 6-digit
+code, `POST /auth/email/verify` signs in (and creates the account on first
+sign-in). Phone is now an optional contact number for rider-driver calls,
+asked for on first setup (required for drivers). Phone/SMS sign-in still
+exists behind `LOGIN_CHANNELS` and a `--dart-define=LOGIN_METHOD=phone` app
+build, for when Twilio is set up.
+
+| Setting (`backend/.env`) | Value |
+| --- | --- |
+| `EMAIL_PROVIDER` | `smtp` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | `smtp.gmail.com` / `587` / `false` (STARTTLS required) |
+| `SMTP_USER` | the Google Workspace mailbox |
+| `SMTP_PASS` | a Google **App Password** (2-Step Verification on); spaces ignored |
+| `SMTP_FROM` | `"FAIRSVIA <mailbox>"`: the display name sets the brand in the inbox |
+| `LOGIN_CHANNELS` | `email,phone` in dev (simulators sign in by phone); production defaults to `email` |
+| `ADMIN_EMAILS` | emails promoted to admin on sign-in |
+
+- Codes are hashed in Redis (`otp:email:<addr>`), 5 requests per address per
+  TTL, the same attempt limit as SMS. The code is echoed back only with the mock
+  provider outside production. A failed send returns 502 and leaves no code.
+- Production refuses to boot with email sign-in on and a mock/incomplete email
+  provider.
+- `GET /admin/diagnostics/probe` logs in to the SMTP server (it never sends).
+- Gmail limits: Workspace sends about 2,000 messages a day per mailbox. Move to
+  SES/another relay before that matters; only `EMAIL_PROVIDER` and its settings change.
+- The same mailbox serves RideVela with `SMTP_FROM="RideVela <mailbox>"`.
 
 ## Recommended order
 
