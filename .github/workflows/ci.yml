@@ -137,7 +137,7 @@ jobs:
         run: |
           node dist/main.js &
           echo $! > /tmp/backend.pid
-          for i in $(seq 1 40); do
+          for _ in $(seq 1 40); do
             if curl -sf http://localhost:3000/api/v1/health | grep -q '"status":"ok"'; then
               echo "backend healthy"; exit 0
             fi

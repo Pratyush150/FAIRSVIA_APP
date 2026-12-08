@@ -88,7 +88,7 @@ override default behavior. Established by the project owner (Sai Kishore).
   `tools/brand/recolor_lottie.py` / `recolor_png.py` (re-run after importing
   new art). No competitor price comparison: fares come only from
   FAIRSVIA's own rate card.
-- Flutter: `/home/nova-robotics/flutter/bin`. Backend runs in Docker
+- Flutter: `/home/nova-robotics/tools/mobile-sdk/flutter/bin`. Backend runs in Docker
   (`docker exec fairsvia_backend ...`), compose project `fairsvia`, network
   `fairsvia_default`; containers `fairsvia_backend`, `fairsvia_postgres`,
   `fairsvia_redis`, `fairsvia_adminer`, `fairsvia_tunnel`. Host ports: Postgres
@@ -115,7 +115,11 @@ override default behavior. Established by the project owner (Sai Kishore).
   the box's address is DHCP and has changed (was `192.168.1.48`, now
   `192.168.1.69`). Resolve it with `hostname -I` rather than hardcoding;
   `make build-web` and the visual-check tools now do this themselves.
-- Android SDK: `/home/nova-robotics/Android/Sdk`; JDK 17 at `/home/nova-robotics/jdks`.
+- Android SDK: `/home/nova-robotics/tools/mobile-sdk/Android/Sdk`; JDK 17 at
+  `/home/nova-robotics/tools/mobile-sdk/jdks` (moved there; the old
+  `~/flutter`, `~/Android`, `~/jdks` paths are gone).
+- Play Store release: `docs/play-store-release.md` (upload key outside the repo,
+  `tools/release/build-android.sh`). Push notifications: `docs/push-notifications.md`.
 - Headless emulator AVD: `pixel_uber` (android-35 google_apis x86_64, KVM).
 - Web serve: `tools/webserve.py PORT dir` (admin 9190, rider 9191, driver 9192).
 - Monitoring: `infra/monitoring/` — Grafana :3001, Prometheus :9099,
