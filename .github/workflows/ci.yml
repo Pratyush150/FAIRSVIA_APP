@@ -25,7 +25,7 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        image: postgis/postgis:16-3.4
+        image: imresamu/postgis:16-3.4.3-bullseye@sha256:f899cddec7d0c6b3ddd05dea8e9fbe6d5e4a9d479d6ff7bf5658aef9d444f939
         env:
           POSTGRES_USER: fairsvia
           POSTGRES_PASSWORD: fairsvia
@@ -80,7 +80,7 @@ jobs:
     needs: backend
     services:
       postgres:
-        image: postgis/postgis:16-3.4
+        image: imresamu/postgis:16-3.4.3-bullseye@sha256:f899cddec7d0c6b3ddd05dea8e9fbe6d5e4a9d479d6ff7bf5658aef9d444f939
         env:
           POSTGRES_USER: fairsvia
           POSTGRES_PASSWORD: fairsvia
@@ -183,7 +183,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgis/postgis:16-3.4
+        image: imresamu/postgis:16-3.4.3-bullseye@sha256:f899cddec7d0c6b3ddd05dea8e9fbe6d5e4a9d479d6ff7bf5658aef9d444f939
         env:
           POSTGRES_USER: fairsvia
           POSTGRES_PASSWORD: fairsvia
@@ -226,12 +226,12 @@ jobs:
             INSERT INTO drill SELECT g, md5(g::text) FROM generate_series(1,5000) g;"
           docker run --rm --network host -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE \
             -v "$PWD/infra/backup:/scripts:ro" -v /tmp/backups:/backups \
-            postgis/postgis:16-3.4 /scripts/pg-backup.sh
+            imresamu/postgis:16-3.4.3-bullseye@sha256:f899cddec7d0c6b3ddd05dea8e9fbe6d5e4a9d479d6ff7bf5658aef9d444f939 /scripts/pg-backup.sh
           dump=$(ls /tmp/backups/daily/*.dump)
           test -f /tmp/backups/metrics/pg_backup.prom
           docker run --rm --network host -e PGHOST -e PGUSER -e PGPASSWORD \
             -v "$PWD/infra/backup:/scripts:ro" -v /tmp/backups:/backups \
-            postgis/postgis:16-3.4 /scripts/pg-restore.sh "/backups/daily/$(basename "$dump")" drill_restore
+            imresamu/postgis:16-3.4.3-bullseye@sha256:f899cddec7d0c6b3ddd05dea8e9fbe6d5e4a9d479d6ff7bf5658aef9d444f939 /scripts/pg-restore.sh "/backups/daily/$(basename "$dump")" drill_restore
           live=$(psql -Atc "SELECT count(*), sum(hashtext(note)) FROM drill")
           restored=$(psql -d drill_restore -Atc "SELECT count(*), sum(hashtext(note)) FROM drill")
           echo "live=$live restored=$restored"
