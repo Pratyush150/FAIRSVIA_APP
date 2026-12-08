@@ -125,11 +125,10 @@ services:
     depends_on:
       - backend
 
-  # Self-hosted OpenStreetMap routing + geocoding. Opt-in (profile
-  # `own-routing`): the extracts are 3.7 GB plus a multi-GB Nominatim import,
-  # more than this disk has free. Until they are enabled, backend/.env points
-  # OSRM_BASE_URL / NOMINATIM_BASE_URL at an existing OSRM / Nominatim over
-  # HTTP (read-only lookups). To run FAIRSVIA's own:
+  # Self-hosted OpenStreetMap routing + geocoding (profile `own-routing`),
+  # running on this box since 2026-12-08 with the Pune "bhukum" extract
+  # (about 110 MB). RideVela's OSRM/Nominatim are bound to 127.0.0.1, so they
+  # can't be borrowed from this container. To run FAIRSVIA's own:
   #   1. put the extract in infra/osm-data (see the OSRM preprocessing steps
   #      in README.md), then
   #   2. docker compose --profile own-routing up -d
