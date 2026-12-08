@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from cars import automobile, suv, taxi, police
 from recolor import load
 
-REPO='/home/nova-robotics/pratyush/ubernav/packages/design_system/assets'
+REPO='/home/nova-robotics/pratyush/ridevela_app/packages/design_system/assets'
 VEH=REPO+'/vehicles/daylight'; HER=REPO+'/heroes/daylight'
 M=1024          # working canvas (4x of 256)
 FILL=0.80

@@ -16,4 +16,4 @@ for size,path in [(512,'2.0x/ride.png'),(256,'ride.png')]:
   sh=Image.new('RGBA',(size,size),(0,0,0,0));from PIL import ImageDraw
   ImageDraw.Draw(sh).ellipse((x+w*0.06,ground-h*0.06,x+w*0.94,ground+h*0.05),fill=(0,0,0,70))
   c.alpha_composite(sh.filter(ImageFilter.GaussianBlur(10*k)));c.alpha_composite(sub,(x,ground-h))
-  for d in ['home','home_dark']: c.save(f'/home/nova-robotics/pratyush/ubernav/packages/design_system/assets/{d}/{path}',optimize=True)
+  for d in ['home','home_dark']: c.save(f'/home/nova-robotics/pratyush/ridevela_app/packages/design_system/assets/{d}/{path}',optimize=True)

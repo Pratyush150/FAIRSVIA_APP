@@ -51,10 +51,11 @@ override default behavior. Established by the project owner (Sai Kishore).
   running dev stack. The real `backend/.env.prod` stays gitignored, never committed.
 
 ## 8. Separation from RideVela (standing)
-- FAIRSVIA (this repo, `/home/nova-robotics/fairsvia_app`) is forked from RideVela
-  (`/home/nova-robotics/ubernav`), which runs on the same box. Never modify
-  `/home/nova-robotics/ubernav` or its containers (`ubernav_*`, `ridevela_*`,
-  compose project `infra`), and never point FAIRSVIA at its database.
+- FAIRSVIA (this repo, `/home/nova-robotics/pratyush/fairsvia_app`) is forked
+  from RideVela (`/home/nova-robotics/pratyush/ridevela_app`; the folder was
+  named `ubernav` until 2026-12-08), which runs on the same box. Never modify
+  the RideVela repo or its containers (still named `ubernav_*`, plus
+  `ridevela_*`; compose project `infra`), and never point FAIRSVIA at its database.
 - No `docker system prune` (with or without `-a`).
 - Never use a Prisma shadow DB (`prisma migrate dev`) against a live database.
 

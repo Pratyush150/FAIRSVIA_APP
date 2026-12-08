@@ -9,7 +9,7 @@ particularly rule 1 (absolute honesty), rule 2 (never quietly reduce a goal) and
 rule 8 (separation from RideVela).
 
 **This repo is FAIRSVIA** (https://github.com/Pratyush150/FAIRSVIA_APP), a
-separate product forked from RideVela (`/home/nova-robotics/ubernav`) with the
+separate product forked from RideVela (`/home/nova-robotics/pratyush/ridevela_app`) with the
 price-comparison feature removed: fares come only from FAIRSVIA's own rate card.
 Both stacks run on the same box. Never touch RideVela's checkout, containers
 (`ubernav_*`, `ridevela_*`, compose project `infra`) or database.
