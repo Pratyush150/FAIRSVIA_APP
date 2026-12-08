@@ -113,10 +113,13 @@ every call fell back to OSRM.
 
 ## 3. Google FCM (push) — 🔴 mock — **release blocker**
 
-Boot log confirms: `Using MOCK push provider (no FCM_SERVER_KEY set)`.
+Update 2026-12-09: the app side is now wired too (token registration on
+sign-in, unregister on sign-out), so the only thing missing is a Firebase
+project and its settings. Full status and the go-live steps:
+**[push-notifications.md](push-notifications.md)**.
 
-No "your driver is arriving" on **either** platform. This is P0 #3 in the iOS
-audit and blocks both stores in practice.
+Without `FCM_SERVICE_ACCOUNT_JSON` the backend uses the mock provider, so no
+push reaches a phone on **either** platform. This was P0 #3 in the iOS audit.
 
 | Key | State |
 | --- | --- |
@@ -135,8 +138,8 @@ service account. `FcmPushProvider` already implements HTTP v1 with OAuth.
 4. Apple Developer → create an **APNs auth key** (.p8), upload to Firebase
 5. Add `GoogleService-Info.plist` to the iOS app
 6. Add the `aps-environment` entitlement
-7. Wire `firebase_messaging` client-side registration — **the backend token
-   endpoint exists; the client side is not wired** (iOS audit P0 #3)
+7. Pass the iOS App ID as `FIREBASE_APP_ID` in the iOS build (the
+   client-side registration is wired since 2026-12-09)
 
 Steps 4–7 need a Mac and cannot be done or verified on this server.
 

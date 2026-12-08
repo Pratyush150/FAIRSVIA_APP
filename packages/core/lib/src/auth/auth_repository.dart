@@ -10,6 +10,12 @@ class AuthRepository {
 
   final AuthRemoteDataSource _remote;
   final TokenStorage _storage;
+  final List<Future<void> Function()> _signOutHooks = [];
+
+  /// Run [hook] at sign-out while the session is still valid (before the
+  /// tokens are revoked and wiped), e.g. to unregister this device's push
+  /// token. Best effort: a failing or slow hook never blocks sign-out.
+  void addSignOutHook(Future<void> Function() hook) => _signOutHooks.add(hook);
 
   /// Request a sign-in code for an email address or phone number; returns
   /// the dev code when the backend echoes it (local dev only).
@@ -56,6 +62,11 @@ class AuthRepository {
   /// offline, and a local sign-out must never hang on the network), then
   /// always wipe the local tokens.
   Future<void> signOut() async {
+    for (final hook in _signOutHooks) {
+      try {
+        await hook().timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }
     try {
       final refresh = await _storage.readRefreshToken();
       await _remote.logout(refresh).timeout(const Duration(seconds: 5));

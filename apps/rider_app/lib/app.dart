@@ -21,6 +21,8 @@ class _RiderAppState extends State<RiderApp> {
   void initState() {
     super.initState();
     _authBloc = sl<AuthBloc>()..add(const AuthStarted());
+    // Register this phone for push while someone is signed in.
+    if (sl.isRegistered<PushRegistrar>()) sl<PushRegistrar>().attach(_authBloc);
     _router = createAppRouter(
       authBloc: _authBloc,
       appTitle: AppBrand.riderTitle,
