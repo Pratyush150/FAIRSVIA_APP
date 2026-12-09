@@ -44,7 +44,9 @@ async function main() {
   console.log('• driver online + broadcasting location');
 
   // --- Rider: login, connect ---
-  const rider = await login(phone('91'));
+  // RIDER_PHONE runs the ride as an existing rider, e.g. one signed in on a
+  // phone, to watch its push notifications arrive.
+  const rider = await login(process.env.RIDER_PHONE || phone('91'));
   const rSock = await connect(rider.token);
   console.log('• rider connected');
 
