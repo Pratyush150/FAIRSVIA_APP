@@ -31,7 +31,9 @@ describe('SmtpEmailProvider', () => {
 
   it('propagates a delivery failure to the caller', async () => {
     const transport = createTransport({ jsonTransport: true });
-    jest.spyOn(transport, 'sendMail').mockRejectedValue(new Error('535 auth failed'));
+    (jest.spyOn(transport, 'sendMail') as jest.SpyInstance).mockRejectedValue(
+      new Error('535 auth failed'),
+    );
     const provider = new SmtpEmailProvider(SETTINGS, transport);
     await expect(provider.send({ to: 'a@b.co', subject: 's', html: 'h' })).rejects.toThrow(
       /535/,

@@ -37,7 +37,7 @@
     "class-validator": "^0.14.1",
     "ioredis": "^5.4.2",
     "nestjs-pino": "^4.6.1",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^10.6.5",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pino": "^10.3.1",
@@ -51,7 +51,8 @@
   },
   "overrides": {
     "multer": "^2.3.0",
-    "deepmerge-ts": "^8.0.2"
+    "deepmerge-ts": "^8.0.2",
+    "effect": "3.22.6"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
