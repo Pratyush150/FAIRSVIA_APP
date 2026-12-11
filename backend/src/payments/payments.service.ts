@@ -988,19 +988,30 @@ export class PaymentsService {
    * the events we act on are handled; the rest are acknowledged and ignored.
    */
   async handleWebhook(rawBody: Buffer, signature: string | undefined) {
-    const secret = this.config.get<string>('stripeWebhookSecret') ?? '';
-    if (!secret) {
+    // Comma-separated: live Stripe signs platform events (payment_intent.*)
+    // and Connect events (account.updated) from two separate endpoints, each
+    // with its own whsec_. Any one of them verifying is enough.
+    const secrets = (this.config.get<string>('stripeWebhookSecret') ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (secrets.length === 0) {
       throw new BadRequestException('Stripe webhooks are not configured');
     }
 
-    let event: StripeEvent;
-    try {
-      event = verifyStripeSignature(rawBody, signature, secret);
-    } catch (e) {
-      if (e instanceof WebhookVerificationError) {
-        throw new BadRequestException(`Webhook signature failed: ${e.message}`);
+    let event: StripeEvent | undefined;
+    let lastError: WebhookVerificationError | undefined;
+    for (const secret of secrets) {
+      try {
+        event = verifyStripeSignature(rawBody, signature, secret);
+        break;
+      } catch (e) {
+        if (!(e instanceof WebhookVerificationError)) throw e;
+        lastError = e;
       }
-      throw e;
+    }
+    if (!event) {
+      throw new BadRequestException(`Webhook signature failed: ${lastError?.message}`);
     }
 
     // Claim idempotency AND process the side effect in ONE transaction: if the

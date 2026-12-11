@@ -76,7 +76,11 @@ charged, ₹5 admin refund, all four webhook deliveries 200, every object tagged
   so live go-live likely needs an Indian gateway (Razorpay/Cashfree). Test
   mode is unaffected.
 
-**Before going live:** live keys, a dashboard webhook on HTTPS, verify the two
+**Before going live:** live keys, two dashboard webhooks on HTTPS to
+`/api/v1/payments/webhook` — one for the account's own events
+(`payment_intent.succeeded`, `payment_intent.payment_failed`) and one for
+**connected accounts** (`account.updated`) — with both signing secrets in
+`STRIPE_WEBHOOK_SECRET`, comma-separated; verify the two
 Connect deep-link URLs match the shipped driver app scheme.
 
 ---

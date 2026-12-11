@@ -1166,6 +1166,44 @@ describe('PaymentsService', () => {
     ).rejects.toThrow(/signature failed/i);
   });
 
+  describe('with two signing secrets (platform + Connect endpoints)', () => {
+    const twoSecrets = {
+      get: (k: string) =>
+        k === 'stripeWebhookSecret' ? 'whsec_platform, whsec_connect' : config.get(k),
+    } as unknown as ConfigService;
+    const svcWith = (prisma: never) =>
+      new PaymentsService(
+        prisma,
+        twoSecrets,
+        ledger as never,
+        new MockPaymentProvider(),
+        queue as never,
+        flagsAllOff as never,
+      );
+
+    it('accepts an event signed by the second (Connect) secret', async () => {
+      const prisma = makePrisma();
+      const body = JSON.stringify({
+        id: 'evt_conn',
+        type: 'account.updated',
+        data: { object: { id: 'acct_1', payouts_enabled: true } },
+      });
+      const res = await svcWith(prisma).handleWebhook(
+        Buffer.from(body),
+        signStripePayload(body, 'whsec_connect'),
+      );
+      expect(res).toEqual({ received: true });
+    });
+
+    it('still rejects an event signed by neither secret', async () => {
+      const prisma = makePrisma();
+      const body = JSON.stringify({ id: 'evt_bad', type: 'noop', data: { object: {} } });
+      await expect(
+        svcWith(prisma).handleWebhook(Buffer.from(body), signStripePayload(body, 'whsec_other')),
+      ).rejects.toThrow(/signature failed/i);
+    });
+  });
+
   it('rejects webhooks when no signing secret is configured', async () => {
     const prisma = makePrisma();
     const noSecretConfig = {
