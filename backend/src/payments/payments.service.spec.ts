@@ -949,6 +949,55 @@ describe('PaymentsService', () => {
     });
   });
 
+  describe('account-link URLs (Stripe accepts only http(s) there)', () => {
+    async function linkUrlsWith(cfg: Record<string, string>, base?: string) {
+      const prisma = makePrisma();
+      (prisma as any).driverProfile.findUnique.mockResolvedValue({
+        userId: 'd1',
+        stripeAccountId: 'acct_1',
+      });
+      const createAccountLink = jest.fn().mockResolvedValue('https://connect.stripe.com/x');
+      const provider = makeProvider({ createAccountLink } as never);
+      const svc = new PaymentsService(
+        prisma as never,
+        { get: (k: string) => cfg[k] ?? config.get(k) } as unknown as ConfigService,
+        ledger as never,
+        provider,
+        queue as never,
+        flagsAllOff as never,
+      );
+      await svc.connectOnboard('d1', base);
+      const [, refresh, ret] = createAccountLink.mock.calls[0];
+      return { refresh, ret };
+    }
+    const deepLinks = {
+      stripeConnectReturnUrl: 'fairsviaapp-driver://connect/return',
+      stripeConnectRefreshUrl: 'fairsviaapp-driver://connect/refresh',
+    };
+
+    it('swaps app deep links for the backend landing pages', async () => {
+      const urls = await linkUrlsWith(deepLinks, 'https://api.example.com/api/v1/drivers/connect');
+      expect(urls).toEqual({
+        refresh: 'https://api.example.com/api/v1/drivers/connect/refresh',
+        ret: 'https://api.example.com/api/v1/drivers/connect/return',
+      });
+    });
+
+    it('keeps explicitly configured https URLs', async () => {
+      const urls = await linkUrlsWith(
+        {
+          stripeConnectReturnUrl: 'https://fairsvia.example/done',
+          stripeConnectRefreshUrl: 'https://fairsvia.example/again',
+        },
+        'https://api.example.com/api/v1/drivers/connect',
+      );
+      expect(urls).toEqual({
+        refresh: 'https://fairsvia.example/again',
+        ret: 'https://fairsvia.example/done',
+      });
+    });
+  });
+
   it('persists payoutsEnabled when Connect status flips to enabled', async () => {
     const prisma = makePrisma();
     (prisma as any).driverProfile.findUnique.mockResolvedValue({

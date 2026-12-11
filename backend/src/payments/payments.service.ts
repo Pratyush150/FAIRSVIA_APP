@@ -851,7 +851,10 @@ export class PaymentsService {
    * connected account on first call, persist its id, and return a fresh hosted
    * onboarding link (links are single-use / short-lived, so we always mint one).
    */
-  async connectOnboard(userId: string): Promise<{ url: string; accountId: string }> {
+  async connectOnboard(
+    userId: string,
+    pagesBaseUrl?: string,
+  ): Promise<{ url: string; accountId: string }> {
     const profile = await this.prisma.driverProfile.findUnique({
       where: { userId },
     });
@@ -870,10 +873,18 @@ export class PaymentsService {
         data: { stripeAccountId: accountId },
       });
     }
+    // Stripe only accepts http(s) return/refresh URLs (live mode: https). A
+    // configured app deep link (fairsviaapp-driver://...) is refused with
+    // "Not a valid URL", so fall back to this backend's own landing pages
+    // (ConnectPagesController), which send the driver back to the app.
+    const webUrl = (configured: string, page: 'return' | 'refresh') =>
+      /^https?:\/\//i.test(configured) || !pagesBaseUrl
+        ? configured
+        : `${pagesBaseUrl}/${page}`;
     const url = await this.provider.createAccountLink(
       accountId,
-      this.config.get<string>('stripeConnectRefreshUrl') ?? '',
-      this.config.get<string>('stripeConnectReturnUrl') ?? '',
+      webUrl(this.config.get<string>('stripeConnectRefreshUrl') ?? '', 'refresh'),
+      webUrl(this.config.get<string>('stripeConnectReturnUrl') ?? '', 'return'),
     );
     return { url, accountId };
   }
