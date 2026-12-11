@@ -10,16 +10,23 @@ class AuthRepository {
 
   final AuthRemoteDataSource _remote;
   final TokenStorage _storage;
+  final List<Future<void> Function()> _signOutHooks = [];
 
-  /// Request an OTP; returns the dev code when the backend is in dev mode.
-  Future<String?> requestOtp(String phone) async {
-    final result = await _remote.requestOtp(phone);
+  /// Run [hook] at sign-out while the session is still valid (before the
+  /// tokens are revoked and wiped), e.g. to unregister this device's push
+  /// token. Best effort: a failing or slow hook never blocks sign-out.
+  void addSignOutHook(Future<void> Function() hook) => _signOutHooks.add(hook);
+
+  /// Request a sign-in code for an email address or phone number; returns
+  /// the dev code when the backend echoes it (local dev only).
+  Future<String?> requestOtp(String identifier) async {
+    final result = await _remote.requestOtp(identifier);
     return result.devCode;
   }
 
   /// Verify an OTP, persist the tokens, and return the authenticated user.
-  Future<AppUser> verifyOtp(String phone, String code) async {
-    final session = await _remote.verifyOtp(phone, code);
+  Future<AppUser> verifyOtp(String identifier, String code) async {
+    final session = await _remote.verifyOtp(identifier, code);
     await _storage.save(session.tokens);
     await _storage.cacheUser(session.user);
     return session.user;
@@ -55,6 +62,11 @@ class AuthRepository {
   /// offline, and a local sign-out must never hang on the network), then
   /// always wipe the local tokens.
   Future<void> signOut() async {
+    for (final hook in _signOutHooks) {
+      try {
+        await hook().timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }
     try {
       final refresh = await _storage.readRefreshToken();
       await _remote.logout(refresh).timeout(const Duration(seconds: 5));

@@ -1,4 +1,9 @@
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { AuthService } from './auth.service';
 
@@ -18,13 +23,20 @@ describe('AuthService', () => {
 
   const prisma = {
     user: {
-      upsert: jest.fn(async ({ where }: { where: { phone: string } }) => ({
+      upsert: jest.fn(
+        async ({
+          where,
+          create,
+        }: {
+          where: { phone?: string; email?: string };
+          create: { role?: string };
+        }) => ({
         id: 'user-1',
-        phone: where.phone,
-        email: null,
+        phone: where.phone ?? null,
+        email: where.email ?? null,
         fullName: null,
         photoUrl: null,
-        role: 'rider',
+        role: create.role ?? 'rider',
         ratingAvg: 5,
         ratingCount: 0,
       })),
@@ -73,9 +85,26 @@ describe('AuthService', () => {
           };
         case 'nodeEnv':
           return 'development';
+        case 'loginChannels':
+          return channels;
+        case 'emailOtpDevEcho':
+          return emailEcho;
+        case 'adminEmails':
+          return ['boss@example.com'];
         default:
           return undefined;
       }
+    }),
+  };
+
+  let channels: string[];
+  let emailEcho: boolean;
+  let sentEmail: { to: string; code: string } | null;
+  let emailFails: boolean;
+  const email = {
+    sendSignInCode: jest.fn(async (to: string, code: string) => {
+      if (emailFails) throw new Error('smtp down');
+      sentEmail = { to, code };
     }),
   };
 
@@ -89,6 +118,10 @@ describe('AuthService', () => {
     store = new Map();
     counters = new Map();
     sentOtp = null;
+    sentEmail = null;
+    emailFails = false;
+    channels = ['email', 'phone'];
+    emailEcho = true;
     jest.clearAllMocks();
     service = new AuthService(
       prisma as never,
@@ -96,7 +129,78 @@ describe('AuthService', () => {
       jwt as never,
       config as never,
       sms as never,
+      email as never,
     );
+  });
+
+  describe('email sign-in', () => {
+    it('emails a code, echoes it only in dev, and signs in by email', async () => {
+      const res = await service.requestEmailOtp('  Rider@Example.COM ');
+      expect(sentEmail).toEqual({ to: 'rider@example.com', code: res.devCode });
+      expect(res.devCode).toMatch(/^\d{6}$/);
+
+      const out = await service.verifyEmailOtp('rider@example.com', res.devCode!);
+      expect(prisma.user.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { email: 'rider@example.com' } }),
+      );
+      expect(out.user.email).toBe('rider@example.com');
+      expect(out.user.phone).toBeNull();
+      expect(out.accessToken).toBeTruthy();
+    });
+
+    it('never echoes the code with a real email provider', async () => {
+      emailEcho = false;
+      const res = await service.requestEmailOtp('a@b.co');
+      expect(res.devCode).toBeUndefined();
+      expect(sentEmail?.code).toMatch(/^\d{6}$/);
+    });
+
+    it('rejects a wrong code and burns the code after too many attempts', async () => {
+      await service.requestEmailOtp('a@b.co');
+      await expect(service.verifyEmailOtp('a@b.co', '000000')).rejects.toThrow(
+        BadRequestException,
+      );
+      for (let i = 0; i < 4; i++) {
+        await service.verifyEmailOtp('a@b.co', '000000').catch(() => undefined);
+      }
+      await expect(service.verifyEmailOtp('a@b.co', sentEmail!.code)).rejects.toThrow(
+        HttpException,
+      );
+    });
+
+    it('a code issued to one address does not sign in another', async () => {
+      await service.requestEmailOtp('a@b.co');
+      await expect(service.verifyEmailOtp('c@d.co', sentEmail!.code)).rejects.toThrow(
+        /expired or not requested/i,
+      );
+    });
+
+    it('rate-limits code requests per address', async () => {
+      for (let i = 0; i < 5; i++) await service.requestEmailOtp('a@b.co');
+      await expect(service.requestEmailOtp('A@B.co')).rejects.toThrow(/too many/i);
+    });
+
+    it('reports a failed email and leaves no usable code behind', async () => {
+      emailFails = true;
+      await expect(service.requestEmailOtp('a@b.co')).rejects.toThrow(/couldn't send/i);
+      expect([...store.keys()].some((k) => k.startsWith('otp:email:'))).toBe(false);
+    });
+
+    it('promotes ADMIN_EMAILS to admin', async () => {
+      const res = await service.requestEmailOtp('Boss@Example.com');
+      const out = await service.verifyEmailOtp('boss@example.com', res.devCode!);
+      expect(out.user.role).toBe('admin');
+    });
+
+    it('LOGIN_CHANNELS switches each method off', async () => {
+      channels = ['email'];
+      await expect(service.requestOtp('+10000000000')).rejects.toThrow(ForbiddenException);
+      await expect(service.verifyOtp('+10000000000', '123456')).rejects.toThrow(
+        ForbiddenException,
+      );
+      channels = ['phone'];
+      await expect(service.requestEmailOtp('a@b.co')).rejects.toThrow(ForbiddenException);
+    });
   });
 
   describe('requestOtp', () => {

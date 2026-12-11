@@ -43,6 +43,8 @@ export 'src/account/favorite_drivers_page.dart';
 export 'src/account/favorites_remote_data_source.dart';
 export 'src/account/inbox_page.dart';
 export 'src/account/inbox_remote_data_source.dart';
+export 'src/push/push_devices_remote_data_source.dart';
+export 'src/push/push_registrar.dart';
 export 'src/account/support_page.dart';
 export 'src/account/support_thread_page.dart';
 export 'src/account/support_remote_data_source.dart';

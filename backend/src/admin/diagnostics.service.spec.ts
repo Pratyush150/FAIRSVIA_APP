@@ -55,4 +55,20 @@ describe('DiagnosticsService', () => {
       'sms',
     ]);
   });
+  it('reports SMTP email as real only when every SMTP setting is present', () => {
+    const smtp = { host: 'smtp.gmail.com', port: 587, secure: false, user: 'a@b.co', pass: 'x', from: 'A <a@b.co>' };
+    const ok = new DiagnosticsService(cfg({ emailProvider: 'smtp', smtp }));
+    const email = ok.snapshot().providers.find((p) => p.key === 'email')!;
+    expect(email.service).toBe('SMTP relay');
+    expect(email.ready).toBe(true);
+    expect(email.mode).toBe('real');
+    const partial = new DiagnosticsService(cfg({ emailProvider: 'smtp', smtp: { ...smtp, pass: '' } }));
+    expect(partial.snapshot().providers.find((p) => p.key === 'email')!.ready).toBe(false);
+  });
+
+  it('probe() does not touch the network for SMTP without settings', async () => {
+    const d = new DiagnosticsService(cfg({ emailProvider: 'smtp' }));
+    const email = (await d.probe()).results.find((r) => r.key === 'email')!;
+    expect(email).toMatchObject({ feature: 'Email (SMTP)', configured: false, ok: null });
+  });
 });

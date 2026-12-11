@@ -607,13 +607,15 @@ describe('Ride App API (e2e)', () => {
   });
 
   it('updates the profile (name + email) via PATCH /users/me', async () => {
+    // Emails are unique (they are the sign-in identity), so a fresh address.
+    const email = `rider.${Date.now()}@example.com`;
     const res = await request(server)
       .patch('/api/v1/users/me')
       .set('Authorization', `Bearer ${token}`)
-      .send({ fullName: 'Test Rider', email: 'rider@example.com' });
+      .send({ fullName: 'Test Rider', email });
     expect(res.status).toBe(200);
     expect(res.body.fullName).toBe('Test Rider');
-    expect(res.body.email).toBe('rider@example.com');
+    expect(res.body.email).toBe(email);
   });
 
   it('rejects an invalid email on profile update', async () => {

@@ -12,7 +12,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-export PATH="$PATH:/home/nova-robotics/flutter/bin"
+export PATH="$PATH:/home/nova-robotics/tools/mobile-sdk/flutter/bin"
 
 FAST=0
 [ "${1:-}" = "--fast" ] && FAST=1

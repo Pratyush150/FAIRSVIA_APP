@@ -112,13 +112,19 @@ class _OtpPageState extends State<OtpPage> {
                       children: [
                         const TextSpan(text: 'We sent a 6-digit code to '),
                         TextSpan(
-                          text: state.phone ?? 'your phone',
+                          text: state.phone ?? 'you',
                           style: theme.textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: theme.colorScheme.onSurface,
                           ),
                         ),
-                        const TextSpan(text: '.'),
+                        // Email codes sometimes land in spam/promotions.
+                        TextSpan(
+                          text: (state.phone ?? '').contains('@')
+                              ? '. Check your inbox, and your spam folder if it '
+                                  "isn't there."
+                              : '.',
+                        ),
                       ],
                     ),
                   ),

@@ -1,0 +1,81 @@
+# Play Store release (Android)
+
+What is ready, how to build, and what only the owner can do. Written
+2026-12-09.
+
+## The upload key
+
+- One upload key signs all three apps:
+  `/home/nova-robotics/pratyush/fairsvia-release-keys/` (outside the repo,
+  mode 700). It holds `fairsvia-upload.jks` and `key.properties` with its
+  password.
+- Each app's `android/key.properties` is a symlink to that file. They are
+  gitignored, never commit them.
+- Fingerprints (Play Console asks for these when you register the upload key,
+  and Firebase / Google Maps key restrictions want the SHA-1):
+  - SHA-1 `50:59:2F:2C:4B:E7:07:BC:A5:17:FB:39:7A:2B:E9:14:13:5C:05:67`
+  - SHA-256 `2C:8F:F6:FD:5C:AD:2E:AC:76:13:F8:09:E8:CC:BA:FD:8C:6A:B6:23:94:05:6E:95:94:69:F0:25:98:CB:03:C3`
+- **Back the folder up now**, off this machine (password manager or an
+  encrypted drive). With Play App Signing, Google holds the real app-signing
+  key, so a lost upload key can be reset through Play support, but that takes
+  days and blocks every update meanwhile.
+- In Play Console, choose **Play App Signing** (the default) when creating each
+  app. Play re-signs with its own key: for Maps and Firebase restrictions add
+  **both** this upload key's SHA-1 and the app-signing key's SHA-1 that Play
+  Console shows under Setup → App signing.
+
+Without `key.properties` a release build is debug-signed (so
+`flutter run --release` still works on any machine), and the build script
+below refuses to make a store build.
+
+## Building
+
+    API_BASE_URL=https://api.<domain>/api/v1 \
+    PRIVACY_URL=https://<domain>/privacy TERMS_URL=https://<domain>/terms \
+    FIREBASE_PROJECT_ID=... FIREBASE_SENDER_ID=... FIREBASE_API_KEY=... \
+    FIREBASE_APP_ID_RIDER=... FIREBASE_APP_ID_DRIVER=... \
+    tools/release/build-android.sh
+
+- Output in `dist/android/`: `fairsvia-rider-release.aab`,
+  `fairsvia-driver-release.aab` (upload these), `fairsvia-admin-release.apk`
+  (install directly; the admin app is not for the store).
+- It refuses to build unless every required setting is present: an `https`
+  server, the privacy and terms URLs, the upload key, a Maps key in each app's
+  `android/secrets.properties`, and the Firebase settings (or `ALLOW_NO_PUSH=1`).
+- `MARKET` defaults to `in` (India: ₹, +91, km). Without it the apps fall back
+  to the US market and save phone numbers with +1.
+- Each file's signature is checked against the upload key after the build.
+- `BUILD_NUMBER=<n>` sets the Play `versionCode`. Every upload needs a higher
+  one than the last; the pubspec starts at `1.0.0+1`.
+
+## Owner: Play Console checklist
+
+- [ ] Developer account. **If it is a personal account** (not an
+      organisation), Google requires a closed test with at least 12 testers
+      for 14 days before the app can be published to everyone.
+- [ ] Create the apps: `in.novarobotics.fairsvia.rider`,
+      `in.novarobotics.fairsvia.driver`. The package name can never be
+      changed after the first upload.
+- [ ] Store listing: name, short and full description, icon (512 px), feature
+      graphic (1024×500), phone screenshots.
+- [ ] Privacy policy URL (public); the same URL as `PRIVACY_URL`.
+- [ ] Data safety form: email, phone, name, precise location (driver: also in
+      the background), payment info (handled by Stripe), photos (driver
+      documents), crash data (if Sentry is on).
+- [ ] Content rating questionnaire; target audience (18+).
+- [ ] App access: give the reviewers a test sign-in. Sign-in is by email code,
+      so set up a reviewer email address you can read, or the reviewer cannot
+      get in.
+- [ ] **Driver app: background location declaration** with a short video
+      showing why (location shared with the rider during a ride). Review
+      usually takes several days.
+- [ ] Foreground service declaration (driver app, location type).
+- [ ] Upload the `.aab` files to **Internal testing** first, install from Play,
+      check, then promote.
+
+## Not done here
+
+- No build has been made with the real server address, Firebase settings or
+  policy URLs: they do not exist yet. The trial build (2026-12-09) used
+  placeholders and checks only that building and signing work.
+- iOS / App Store: needs a Mac (CLAUDE.md rule 2).

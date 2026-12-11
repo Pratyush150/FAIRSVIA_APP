@@ -1,8 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createTransport } from 'nodemailer';
 import { signAwsRequest } from '../common/aws/aws-sigv4';
 
 export type ProviderMode = 'real' | 'mock' | 'stub';
+
+type SmtpSettings = { host: string; port: number; secure: boolean; user: string; pass: string; from: string };
 
 export interface ProbeResult {
   key: string;
@@ -89,7 +92,11 @@ export class DiagnosticsService implements OnModuleInit {
     ];
     const aws = await this.probeAws();
     results.push({ ...aws, key: 'sms', feature: 'SMS (Amazon SNS)' });
-    results.push({ ...aws, key: 'email', feature: 'Email (Amazon SES)' });
+    results.push(
+      this.config.get<string>('emailProvider') === 'smtp'
+        ? await this.probeSmtp()
+        : { ...aws, key: 'email', feature: 'Email (Amazon SES)' },
+    );
     results.push(
       this.configOnly(
         'push',
@@ -102,6 +109,43 @@ export class DiagnosticsService implements OnModuleInit {
       this.configOnly('background', 'Background (Checkr)', this.has(checkr?.apiKey)),
     );
     return { generatedAt: new Date().toISOString(), results };
+  }
+
+  /** SMTP: connect and log in (transport.verify), never sends a message. */
+  private async probeSmtp(): Promise<ProbeResult> {
+    const smtp = this.config.get<SmtpSettings>('smtp');
+    const feature = 'Email (SMTP)';
+    if (!smtp?.host || !smtp.user || !smtp.pass) {
+      return { key: 'email', feature, configured: false, ok: null, detail: 'SMTP_* not set' };
+    }
+    const started = Date.now();
+    try {
+      await createTransport({
+        host: smtp.host,
+        port: smtp.port,
+        secure: smtp.secure,
+        requireTLS: !smtp.secure,
+        auth: { user: smtp.user, pass: smtp.pass },
+        connectionTimeout: 6000,
+      }).verify();
+      return {
+        key: 'email',
+        feature,
+        configured: true,
+        ok: true,
+        detail: `logged in to ${smtp.host}:${smtp.port} as ${smtp.user}`,
+        latencyMs: Date.now() - started,
+      };
+    } catch (e) {
+      return {
+        key: 'email',
+        feature,
+        configured: true,
+        ok: false,
+        detail: (e as Error).message,
+        latencyMs: Date.now() - started,
+      };
+    }
   }
 
   private configOnly(key: string, feature: string, configured: boolean): ProbeResult {
@@ -272,6 +316,23 @@ export class DiagnosticsService implements OnModuleInit {
   }
 
   private email(): ProviderStatus {
+    if (this.config.get<string>('emailProvider') === 'smtp') {
+      const smtp = this.config.get<SmtpSettings>('smtp');
+      const ready =
+        this.has(smtp?.host) && this.has(smtp?.user) && this.has(smtp?.pass) && this.has(smtp?.from);
+      return {
+        key: 'email',
+        feature: 'Transactional email (sign-in codes, receipts)',
+        service: 'SMTP relay',
+        mode: ready ? 'real' : 'mock',
+        configured: ready,
+        ready,
+        envVars: ['EMAIL_PROVIDER=smtp', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'],
+        note: ready
+          ? `Using SMTP (${smtp!.host}:${smtp!.port}). Verify: request a sign-in code by email.`
+          : 'EMAIL_PROVIDER=smtp but SMTP_HOST/USER/PASS/FROM are incomplete.',
+      };
+    }
     const aws = this.config.get<{ accessKeyId: string; secretAccessKey: string }>('aws');
     const ready =
       this.config.get<string>('emailProvider') === 'ses' &&

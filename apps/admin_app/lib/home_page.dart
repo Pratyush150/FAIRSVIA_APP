@@ -1017,9 +1017,9 @@ class _UserTile extends StatelessWidget {
               : AppColors.error.withValues(alpha: 0.15),
           child: Text(user.role.substring(0, 1).toUpperCase()),
         ),
-        title: Text(user.name ?? user.phone),
+        title: Text(user.name ?? user.contact),
         subtitle: Text(
-          '${user.phone}  •  ${user.role}  •  ★ ${user.ratingAvg.toStringAsFixed(2)} (${user.ratingCount})',
+          '${user.contact}  •  ${user.role}  •  ★ ${user.ratingAvg.toStringAsFixed(2)} (${user.ratingCount})',
           style: theme.textTheme.bodySmall,
         ),
         trailing: Row(

@@ -208,5 +208,5 @@ Run `python3 contrast.py`. It prints `REQUIRED FAILS (excluding baseline): 0`.
 - No user testing.
 - The competitor in-app usage marked *Inference* was not confirmed from a primary source. Rapido, Mobbin and the Namma Yatri Medium review returned 403, and Namma Yatri's open-source colour file path could not be located this session.
 """)
-open('/home/nova-robotics/ubernav/docs/plans/colour-palette-options.md','w').write("\n".join(out))
+open('/home/nova-robotics/pratyush/ridevela_app/docs/plans/colour-palette-options.md','w').write("\n".join(out))
 print("written")

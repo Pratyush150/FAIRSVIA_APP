@@ -58,7 +58,7 @@ ca[y0:,:,:3]=body*(1-m[...,None])+paper*m[...,None]
 cal=Image.fromarray(np.clip(ca,0,255).astype(np.uint8))
 from PIL import ImageFont
 d=ImageDraw.Draw(cal)
-F1=ImageFont.truetype('/home/nova-robotics/ubernav/packages/design_system/fonts/Inter-ExtraBold.ttf',380)
+F1=ImageFont.truetype('/home/nova-robotics/pratyush/ridevela_app/packages/design_system/fonts/Inter-ExtraBold.ttf',380)
 ink=(31,36,40,255); teal=(18,140,138,255)
 # teal header band like a printed calendar strip
 d.rectangle([34,170,w0-34,300],fill=teal)

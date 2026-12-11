@@ -4,6 +4,7 @@ import {
   Logger,
   BadRequestException,
   UnauthorizedException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { RedisService } from '../common/redis/redis.service';
 import { SMS_PROVIDER, SmsProvider } from './sms/sms-provider.interface';
+import { EmailService } from '../email/email.service';
 
 export interface AuthTokens {
   accessToken: string;
@@ -26,7 +28,7 @@ export interface AuthResult extends AuthTokens {
 
 export interface PublicUser {
   id: string;
-  phone: string;
+  phone: string | null;
   email: string | null;
   fullName: string | null;
   photoUrl: string | null;
@@ -45,7 +47,117 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
+    private readonly email: EmailService,
   ) {}
+
+  /** Refuse a sign-in method that LOGIN_CHANNELS has switched off. */
+  private assertChannel(channel: 'email' | 'phone'): void {
+    const channels = this.config.get<string[]>('loginChannels') ?? ['email', 'phone'];
+    if (!channels.includes(channel)) {
+      throw new ForbiddenException(
+        channel === 'phone'
+          ? 'Sign-in by phone is not available. Sign in with your email.'
+          : 'Sign-in by email is not available.',
+      );
+    }
+  }
+
+  /** Emails compare case-insensitively: one stored form, lowercase + trimmed. */
+  static normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
+  }
+
+  /** Redis keys for an email sign-in live under their own prefix. */
+  private emailKey(email: string): string {
+    return `email:${email}`;
+  }
+
+  /**
+   * Email sign-in, step 1: generate a code and email it. Rate-limited per
+   * address exactly like the phone flow. The code is echoed back only with the
+   * mock email provider outside production (tests / local dev).
+   */
+  async requestEmailOtp(rawEmail: string): Promise<{ requestId: string; devCode?: string }> {
+    this.assertChannel('email');
+    const email = AuthService.normalizeEmail(rawEmail);
+    const key = this.emailKey(email);
+    const otpCfg = this.config.get<{ ttlSeconds: number; length: number }>('otp')!;
+
+    const attempts = await this.redis.incrWithTtl(this.otpRateKey(key), otpCfg.ttlSeconds);
+    if (attempts > 5) {
+      throw new HttpException(
+        'Too many code requests. Try again later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const code = this.generateNumericCode(otpCfg.length);
+    await this.redis.setEx(this.otpKey(key), this.sha256(code), otpCfg.ttlSeconds);
+    await this.redis.del(this.otpAttemptsKey(key));
+
+    try {
+      await this.email.sendSignInCode(email, code, Math.round(otpCfg.ttlSeconds / 60));
+    } catch (e) {
+      // Nothing was delivered: drop the code so it can't be guessed at, and
+      // tell the person rather than leaving them waiting for an email.
+      await this.redis.del(this.otpKey(key));
+      this.logger.error(`sign-in email to ${email} failed: ${(e as Error).message}`);
+      throw new HttpException(
+        "We couldn't send the email. Check the address and try again.",
+        HttpStatus.BAD_GATEWAY,
+      );
+    }
+
+    const requestId = randomUUID();
+    const echo = this.config.get<boolean>('emailOtpDevEcho') ?? false;
+    return echo ? { requestId, devCode: code } : { requestId };
+  }
+
+  /** Email sign-in, step 2: verify the code; create the account on first sign-in. */
+  async verifyEmailOtp(rawEmail: string, code: string): Promise<AuthResult> {
+    this.assertChannel('email');
+    const email = AuthService.normalizeEmail(rawEmail);
+    await this.consumeCode(this.emailKey(email), code);
+
+    // Bootstrap: emails listed in ADMIN_EMAILS get (and keep) the admin role.
+    const isAdmin = (this.config.get<string[]>('adminEmails') ?? []).includes(email);
+    const user = await this.prisma.user.upsert({
+      where: { email },
+      create: { email, role: isAdmin ? UserRole.admin : undefined },
+      update: isAdmin ? { role: UserRole.admin } : {},
+    });
+
+    const tokens = await this.issueTokens(user.id, user.role);
+    return { ...tokens, user: this.toPublicUser(user) };
+  }
+
+  /**
+   * Check a code against the stored hash, counting wrong attempts; burn it on
+   * success. Shared by the phone and email flows.
+   */
+  private async consumeCode(key: string, code: string): Promise<void> {
+    const otpCfg = this.config.get<{ maxAttempts: number }>('otp')!;
+    const storedHash = await this.redis.get(this.otpKey(key));
+    if (!storedHash) {
+      throw new BadRequestException('Code expired or not requested. Request a new code.');
+    }
+
+    const attempts = await this.redis.incrWithTtl(this.otpAttemptsKey(key), 300);
+    if (attempts > otpCfg.maxAttempts) {
+      await this.redis.del(this.otpKey(key));
+      throw new HttpException(
+        'Too many incorrect attempts. Request a new code.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (this.sha256(code) !== storedHash) {
+      throw new BadRequestException('Incorrect code.');
+    }
+
+    await this.redis.del(this.otpKey(key));
+    await this.redis.del(this.otpAttemptsKey(key));
+  }
 
   private sha256(input: string): string {
     return createHash('sha256').update(input).digest('hex');
@@ -68,6 +180,7 @@ export class AuthService {
     phone: string,
     viaPublicEdge = false,
   ): Promise<{ requestId: string; devCode?: string }> {
+    this.assertChannel('phone');
     const otpCfg = this.config.get<{
       ttlSeconds: number;
       length: number;
@@ -116,28 +229,8 @@ export class AuthService {
 
   /** Step 2: verify the OTP; create the user on first login; issue tokens. */
   async verifyOtp(phone: string, code: string): Promise<AuthResult> {
-    const otpCfg = this.config.get<{ maxAttempts: number }>('otp')!;
-    const storedHash = await this.redis.get(this.otpKey(phone));
-    if (!storedHash) {
-      throw new BadRequestException('OTP expired or not requested. Request a new code.');
-    }
-
-    const attempts = await this.redis.incrWithTtl(this.otpAttemptsKey(phone), 300);
-    if (attempts > otpCfg.maxAttempts) {
-      await this.redis.del(this.otpKey(phone));
-      throw new HttpException(
-        'Too many incorrect attempts. Request a new code.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-
-    if (this.sha256(code) !== storedHash) {
-      throw new BadRequestException('Incorrect code.');
-    }
-
-    // Success: burn the OTP.
-    await this.redis.del(this.otpKey(phone));
-    await this.redis.del(this.otpAttemptsKey(phone));
+    this.assertChannel('phone');
+    await this.consumeCode(phone, code);
 
     // Bootstrap: phones listed in ADMIN_PHONES get (and keep) the admin role.
     const adminPhones = this.config.get<string[]>('adminPhones') ?? [];
@@ -324,7 +417,7 @@ export class AuthService {
 
   private toPublicUser(user: {
     id: string;
-    phone: string;
+    phone: string | null;
     email: string | null;
     fullName: string | null;
     photoUrl: string | null;

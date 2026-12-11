@@ -6,7 +6,7 @@ import { PaymentsProcessor } from './payments.processor';
 import { QUEUE_PAYMENTS } from './payments.queue';
 import { PaymentsController } from './payments.controller';
 import { PaymentsAdminController } from './payments-admin.controller';
-import { ConnectController } from './connect.controller';
+import { ConnectController, ConnectPagesController } from './connect.controller';
 import { WebhookController } from './webhook.controller';
 import { PAYMENT_PROVIDER } from './payment-provider.interface';
 import { MockPaymentProvider } from './mock-payment.provider';
@@ -19,6 +19,7 @@ import { StripePaymentProvider } from './stripe-payment.provider';
     PaymentsController,
     PaymentsAdminController,
     ConnectController,
+    ConnectPagesController,
     WebhookController,
   ],
   providers: [

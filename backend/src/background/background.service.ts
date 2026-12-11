@@ -43,13 +43,13 @@ export class BackgroundService {
     }
 
     const { firstName, lastName } = splitName(user?.fullName);
-    const email = emailOverride || user?.email || derivedEmail(user?.phone, userId);
+    const email = emailOverride || user?.email || derivedEmail(user?.phone ?? undefined, userId);
 
     const { candidateId } = await this.provider.createCandidate({
       firstName,
       lastName,
       email,
-      phone: user?.phone,
+      phone: user?.phone ?? undefined,
     });
     const { reportId, status } = await this.provider.createReport(candidateId);
 

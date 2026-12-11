@@ -14,7 +14,7 @@ export class MockPushProvider implements PushProvider {
   private readonly logger = new Logger('MockPush');
 
   constructor() {
-    this.logger.warn('Using MOCK push provider (no FCM_SERVER_KEY set).');
+    this.logger.warn('Using MOCK push provider (no FCM_SERVICE_ACCOUNT_JSON set): no push reaches a phone.');
   }
 
   async send(target: PushTarget, message: PushMessage): Promise<void> {

@@ -20,8 +20,11 @@ enum UserRole {
 
 model User {
   id               String    @id @default(uuid()) @db.Uuid
-  phone            String    @unique @db.VarChar(20)
-  email            String?   @db.VarChar(255)
+  /// Contact number. Optional since sign-in moved to email (2026-12-07); still
+  /// unique so a number can belong to one account.
+  phone            String?   @unique @db.VarChar(20)
+  /// Sign-in identity for email OTP. Stored lowercase; unique.
+  email            String?   @unique @db.VarChar(255)
   fullName         String?   @map("full_name") @db.VarChar(120)
   photoUrl         String?   @map("photo_url")
   role             UserRole  @default(rider)

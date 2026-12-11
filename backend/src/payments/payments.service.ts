@@ -851,7 +851,10 @@ export class PaymentsService {
    * connected account on first call, persist its id, and return a fresh hosted
    * onboarding link (links are single-use / short-lived, so we always mint one).
    */
-  async connectOnboard(userId: string): Promise<{ url: string; accountId: string }> {
+  async connectOnboard(
+    userId: string,
+    pagesBaseUrl?: string,
+  ): Promise<{ url: string; accountId: string }> {
     const profile = await this.prisma.driverProfile.findUnique({
       where: { userId },
     });
@@ -870,10 +873,18 @@ export class PaymentsService {
         data: { stripeAccountId: accountId },
       });
     }
+    // Stripe only accepts http(s) return/refresh URLs (live mode: https). A
+    // configured app deep link (fairsviaapp-driver://...) is refused with
+    // "Not a valid URL", so fall back to this backend's own landing pages
+    // (ConnectPagesController), which send the driver back to the app.
+    const webUrl = (configured: string, page: 'return' | 'refresh') =>
+      /^https?:\/\//i.test(configured) || !pagesBaseUrl
+        ? configured
+        : `${pagesBaseUrl}/${page}`;
     const url = await this.provider.createAccountLink(
       accountId,
-      this.config.get<string>('stripeConnectRefreshUrl') ?? '',
-      this.config.get<string>('stripeConnectReturnUrl') ?? '',
+      webUrl(this.config.get<string>('stripeConnectRefreshUrl') ?? '', 'refresh'),
+      webUrl(this.config.get<string>('stripeConnectReturnUrl') ?? '', 'return'),
     );
     return { url, accountId };
   }
@@ -988,19 +999,30 @@ export class PaymentsService {
    * the events we act on are handled; the rest are acknowledged and ignored.
    */
   async handleWebhook(rawBody: Buffer, signature: string | undefined) {
-    const secret = this.config.get<string>('stripeWebhookSecret') ?? '';
-    if (!secret) {
+    // Comma-separated: live Stripe signs platform events (payment_intent.*)
+    // and Connect events (account.updated) from two separate endpoints, each
+    // with its own whsec_. Any one of them verifying is enough.
+    const secrets = (this.config.get<string>('stripeWebhookSecret') ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (secrets.length === 0) {
       throw new BadRequestException('Stripe webhooks are not configured');
     }
 
-    let event: StripeEvent;
-    try {
-      event = verifyStripeSignature(rawBody, signature, secret);
-    } catch (e) {
-      if (e instanceof WebhookVerificationError) {
-        throw new BadRequestException(`Webhook signature failed: ${e.message}`);
+    let event: StripeEvent | undefined;
+    let lastError: WebhookVerificationError | undefined;
+    for (const secret of secrets) {
+      try {
+        event = verifyStripeSignature(rawBody, signature, secret);
+        break;
+      } catch (e) {
+        if (!(e instanceof WebhookVerificationError)) throw e;
+        lastError = e;
       }
-      throw e;
+    }
+    if (!event) {
+      throw new BadRequestException(`Webhook signature failed: ${lastError?.message}`);
     }
 
     // Claim idempotency AND process the side effect in ONE transaction: if the
@@ -1063,7 +1085,7 @@ export class PaymentsService {
       userId,
       email: user.email ?? undefined,
       name: user.fullName ?? undefined,
-      phone: user.phone,
+      phone: user.phone ?? undefined,
     });
     await this.prisma.user.update({
       where: { id: userId },

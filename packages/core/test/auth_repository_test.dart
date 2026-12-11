@@ -44,6 +44,26 @@ void main() {
       await repo.signOut();
       expect(await storage.hasSession(), isFalse);
     });
+
+    test('runs sign-out hooks first, while the session is still valid',
+        () async {
+      when(() => remote.logout(any())).thenAnswer((_) async {});
+      bool? hadSessionInHook;
+      repo.addSignOutHook(() async {
+        hadSessionInHook = await storage.hasSession();
+      });
+      await repo.signOut();
+      expect(hadSessionInHook, isTrue);
+      expect(await storage.hasSession(), isFalse);
+    });
+
+    test('a failing hook does not stop sign-out', () async {
+      when(() => remote.logout(any())).thenAnswer((_) async {});
+      repo.addSignOutHook(() async => throw StateError('push down'));
+      await repo.signOut();
+      verify(() => remote.logout('refresh')).called(1);
+      expect(await storage.hasSession(), isFalse);
+    });
   });
 
   /// Reopening the app must not sign anyone out just because the first call
