@@ -79,8 +79,10 @@ below refuses to make a store build.
       admin. In Play Console -> App content -> App access choose "All or
       some functionality is restricted" and give: the email address, the
       code, and the steps ("Enter the email, tap Continue, enter the code").
-      The driver reviewer account must be approved as a driver in the admin
-      console first, or it stops at document upload. Clear both settings
+      Production has `DRIVER_AUTO_VERIFY` off, so sign in once as the driver
+      reviewer, complete onboarding (vehicle, plate, documents), and verify
+      it in the admin console; otherwise the reviewer waits on "pending
+      approval" and can't go online. Clear both settings
       after review if you prefer; the accounts stay.
 - [ ] Driver app: **no background-location declaration is needed**. The app
       does not request `ACCESS_BACKGROUND_LOCATION` (removed from the manifest
