@@ -110,6 +110,9 @@ export class AccountDeletionService {
       this.prisma.favoriteDriver.deleteMany({
         where: { OR: [{ riderId: userId }, { driverId: userId }] },
       }),
+      this.prisma.userBlock.deleteMany({
+        where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
+      }),
       this.prisma.driverProfile.updateMany({
         where: { userId },
         // Licence, plate and vehicle identify the person; the tier stays so

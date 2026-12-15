@@ -9,6 +9,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { TripStateMachine } from '../trips/trip-state-machine';
 import { FavoritesService } from '../favorites/favorites.service';
+import { BlocksService } from '../blocks/blocks.service';
 import { DriversService } from '../drivers/drivers.service';
 import { FatigueService } from '../drivers/fatigue/fatigue.service';
 import { DestinationModeService } from '../drivers/destination/destination-mode.service';
@@ -146,6 +147,7 @@ export class DispatchService {
     private readonly metrics: MetricsService,
     @Optional() private readonly fatigue?: FatigueService,
     @Optional() private readonly destination?: DestinationModeService,
+    @Optional() private readonly blocks?: BlocksService,
   ) {}
 
   /**
@@ -261,6 +263,13 @@ export class DispatchService {
       .favoriteDriverIds(trip.riderId)
       .catch(() => new Set<string>());
 
+    // Drivers this rider blocked, or who blocked this rider: never offered.
+    const keptApart =
+      (await this.blocks?.keptApart(trip.riderId).catch((e: Error) => {
+        this.logger.warn(`blocks lookup failed for trip ${tripId}: ${e.message}`);
+        return new Set<string>();
+      })) ?? new Set<string>();
+
     // Rider identity for the driver's offer card — fetched once per dispatch
     // (not per offer). Best-effort: a neutral label if the lookup fails.
     // Wrapped so a failure (sync or async) can never break matching — the offer
@@ -289,6 +298,7 @@ export class DispatchService {
         riderInfo,
         deadline,
         radiusCeilingKm(Date.now() - startedAt),
+        keptApart,
       );
       if (outcome !== 'exhausted') {
         await this.clearSearchDeadline(tripId);
@@ -412,6 +422,7 @@ export class DispatchService {
     riderInfo: RiderInfo,
     deadline: number,
     maxRadiusKm: number = MAX_RADIUS_KM,
+    keptApart: Set<string> = new Set(),
   ): Promise<'assigned' | 'cancelled' | 'exhausted'> {
     const tried = new Set<string>();
     // A driver who explicitly declined this trip is never re-offered it — on
@@ -427,7 +438,7 @@ export class DispatchService {
       let candidates = this.favoritesFirst(
         await this.nearestDrivers(trip, radiusKm),
         favorites,
-      ).filter((id) => !declined.has(id));
+      ).filter((id) => !declined.has(id) && !keptApart.has(id));
       // Destination ("go home") mode: a driver who set one is only offered
       // trips whose drop-off brings them meaningfully closer to it (rule in
       // drivers/destination/destination.rules.ts). Others pass untouched.

@@ -33,6 +33,7 @@ import { PromoModule } from './promo/promo.module';
 import { ScheduledModule } from './scheduled/scheduled.module';
 import { LedgerModule } from './ledger/ledger.module';
 import { FavoritesModule } from './favorites/favorites.module';
+import { BlocksModule } from './blocks/blocks.module';
 import { SupportModule } from './support/support.module';
 import { BackgroundModule } from './background/background.module';
 import { EmailModule } from './email/email.module';
@@ -86,6 +87,7 @@ import { HealthController } from './health/health.controller';
     LedgerModule,
     IncentivesModule, // acceptance/cancellation rates + quests
     FavoritesModule,
+    BlocksModule,
     SupportModule,
     BackgroundModule,
     ContentModule,

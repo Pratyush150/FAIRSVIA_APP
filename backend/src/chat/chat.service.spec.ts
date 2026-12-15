@@ -106,4 +106,59 @@ describe('ChatService', () => {
       ForbiddenException,
     );
   });
+
+  describe('report', () => {
+    const support = { create: jest.fn(async () => ({ id: 'ticket-1' })) };
+    const blocks = { blockFromTrip: jest.fn(async () => ({})) };
+    let reporting: ChatService;
+    beforeEach(() => {
+      support.create.mockClear();
+      blocks.blockFromTrip.mockClear();
+      reporting = new ChatService(
+        prisma as never,
+        redis as never,
+        realtime as never,
+        support as never,
+        blocks as never,
+      );
+    });
+
+    it('files a safety ticket with the transcript, labelled by role', async () => {
+      await reporting.postMessage('driver-1', 't1', 'where are you');
+      await reporting.postMessage('rider-1', 't1', 'leave me alone');
+      const out = await reporting.report('rider-1', 't1', 'harassment', ' rude ');
+      expect(out).toEqual({ ticketId: 'ticket-1', blocked: false });
+      const [who, dto] = support.create.mock.calls[0] as unknown as [
+        string,
+        { subject: string; message: string; category: string; tripId: string },
+      ];
+      expect(who).toBe('rider-1');
+      expect(dto.category).toBe('safety');
+      expect(dto.tripId).toBe('t1');
+      expect(dto.subject).toBe('Chat report: Harassment or bullying');
+      expect(dto.message).toContain('Chat report from the rider on trip t1.');
+      expect(dto.message).toContain('Note: rude');
+      expect(dto.message).toMatch(/Driver: where are you/);
+      expect(dto.message).toMatch(/Rider: leave me alone/);
+      expect(dto.message).toContain('Transcript (2 messages)');
+      expect(blocks.blockFromTrip).not.toHaveBeenCalled();
+    });
+
+    it('can block in the same step, and works after the chat has closed', async () => {
+      trip.status = 'cancelled';
+      const out = await reporting.report('driver-1', 't1', 'threats', undefined, true);
+      expect(out.blocked).toBe(true);
+      expect(blocks.blockFromTrip).toHaveBeenCalledWith('driver-1', 't1');
+      const dto = (support.create.mock.calls[0] as unknown as [string, { message: string }])[1];
+      expect(dto.message).toContain('(no messages left');
+      expect(dto.message).toContain('also blocked');
+    });
+
+    it('only the trip participants can report', async () => {
+      await expect(reporting.report('someone-else', 't1', 'spam')).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(support.create).not.toHaveBeenCalled();
+    });
+  });
 });
