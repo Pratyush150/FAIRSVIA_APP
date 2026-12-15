@@ -193,6 +193,12 @@ export class TripsService {
       pickup,
       dropoff,
       stops: dto.stops ?? [],
+      // Cancellation terms, shown before booking: free for the grace period
+      // after a driver accepts, then this fee (capped at the fare); the same
+      // fee after a no-show once the driver has waited this long.
+      cancellationFee: this.config.get<number>('cancellationFee') ?? 5,
+      cancelGraceSeconds: CANCEL_GRACE_MS / 1000,
+      noShowWaitSeconds: NO_SHOW_WAIT_SEC,
       // `etaSeconds` is how soon a car could be at the pickup (nearest online
       // driver of that tier), null when none is around; the trip's own
       // duration is a separate number.

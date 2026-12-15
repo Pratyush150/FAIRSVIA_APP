@@ -18,6 +18,9 @@ class TripEstimate extends Equatable {
     required this.dropoff,
     required this.tiers,
     this.stops = const [],
+    this.cancellationFee,
+    this.cancelGraceSeconds,
+    this.noShowWaitSeconds,
   });
 
   final int distanceM;
@@ -29,6 +32,14 @@ class TripEstimate extends Equatable {
   final GeoPoint dropoff;
   final List<FareTier> tiers;
   final List<TripStop> stops;
+
+  /// Cancellation terms from the server (null from an older backend): free
+  /// for [cancelGraceSeconds] after a driver accepts, then [cancellationFee]
+  /// (never more than the fare); the same fee if the rider doesn't come out
+  /// after the driver has waited [noShowWaitSeconds] at the pickup.
+  final double? cancellationFee;
+  final int? cancelGraceSeconds;
+  final int? noShowWaitSeconds;
 
   /// Distance in statute miles (US market). The backend reports meters.
   double get distanceMi => distanceM / 1609.34;
@@ -70,6 +81,9 @@ class TripEstimate extends Equatable {
                 : t,
         ],
         stops: stops,
+        cancellationFee: cancellationFee,
+        cancelGraceSeconds: cancelGraceSeconds,
+        noShowWaitSeconds: noShowWaitSeconds,
       );
 
   factory TripEstimate.fromJson(Map<String, dynamic> json) => TripEstimate(
@@ -86,6 +100,9 @@ class TripEstimate extends Equatable {
         stops: (json['stops'] as List<dynamic>? ?? const [])
             .map((s) => TripStop.fromJson(s as Map<String, dynamic>))
             .toList(),
+        cancellationFee: (json['cancellationFee'] as num?)?.toDouble(),
+        cancelGraceSeconds: (json['cancelGraceSeconds'] as num?)?.toInt(),
+        noShowWaitSeconds: (json['noShowWaitSeconds'] as num?)?.toInt(),
       );
 
   @override
@@ -99,5 +116,8 @@ class TripEstimate extends Equatable {
         dropoff,
         tiers,
         stops,
+        cancellationFee,
+        cancelGraceSeconds,
+        noShowWaitSeconds,
       ];
 }

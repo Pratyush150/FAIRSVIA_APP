@@ -149,6 +149,11 @@ describe('Ride App API (e2e)', () => {
         dropoffLng: -80.1937,
       });
     expect(res.status).toBe(200);
+    // Cancellation terms travel with the quote, so the app can show them
+    // before booking (Play/App Store: no undisclosed charges).
+    expect(res.body.cancellationFee).toBeGreaterThan(0);
+    expect(res.body.cancelGraceSeconds).toBe(120);
+    expect(res.body.noShowWaitSeconds).toBeGreaterThan(0);
     // Cheapest first: bike and auto (India's two-/three-wheelers), then cars.
     expect(res.body.tiers.map((t: { tier: string }) => t.tier)).toEqual([
       'bike',
