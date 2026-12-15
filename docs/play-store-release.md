@@ -42,8 +42,8 @@ below refuses to make a store build.
 - It refuses to build unless every required setting is present: an `https`
   server, the privacy and terms URLs, the upload key, a Maps key in each app's
   `android/secrets.properties`, and the Firebase settings (or `ALLOW_NO_PUSH=1`).
-- `MARKET` defaults to `in` (India: ₹, +91, km). Without it the apps fall back
-  to the US market and save phone numbers with +1.
+- `MARKET` defaults to `us` (first launch is the US: $, +1, miles). Pass
+  `MARKET=in` for an India build.
 - Each file's signature is checked against the upload key after the build.
 - `BUILD_NUMBER=<n>` sets the Play `versionCode`. Every upload needs a higher
   one than the last; the pubspec starts at `1.0.0+1`.

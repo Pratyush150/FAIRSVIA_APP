@@ -11,7 +11,7 @@
 #   tools/release/build-android.sh            # all three
 #   tools/release/build-android.sh rider      # just one (rider|driver|admin)
 #
-# Optional: MARKET (default in), SENTRY_DSN, BUILD_NUMBER (Play versionCode;
+# Optional: MARKET (default us: first launch is the US), SENTRY_DSN, BUILD_NUMBER (Play versionCode;
 # default from pubspec), OUT (default dist/android), ALLOW_NO_PUSH=1 to build
 # without Firebase (no push notifications; for a test upload only).
 set -euo pipefail
@@ -25,7 +25,7 @@ KEYTOOL=${KEYTOOL:-$(command -v keytool || ls /home/nova-robotics/tools/mobile-s
 
 apps=("${@:-rider driver admin}")
 read -r -a apps <<<"${apps[*]}"
-MARKET=${MARKET:-in}
+MARKET=${MARKET:-us}
 OUT=${OUT:-$ROOT/dist/android}
 
 fail=()
