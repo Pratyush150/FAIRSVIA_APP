@@ -1,8 +1,14 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { TripStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { DriversService } from '../drivers/drivers.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { PaymentsService } from '../payments/payments.service';
 import { formatMoney } from '../common/money';
 import { CURRENCY } from '../pricing/fare-config';
 
@@ -31,6 +37,7 @@ export class AccountDeletionService {
     private readonly prisma: PrismaService,
     private readonly drivers: DriversService,
     private readonly ledger: LedgerService,
+    private readonly payments: PaymentsService,
   ) {}
 
   async deleteAccount(userId: string): Promise<{ deleted: true }> {
@@ -66,6 +73,24 @@ export class AccountDeletionService {
       await this.drivers.forceOffline(userId, null, 'account_deleted');
     }
 
+    // The processor's copy first (name, phone, email and saved cards live on
+    // the Stripe Customer). If it can't be removed now, stop before erasing
+    // anything here: dropping our reference would orphan it at Stripe for
+    // good. A driver's Connect account id is kept: Stripe must retain KYC and
+    // payout records by law, and our payout ledger reconciles against it.
+    if (user.stripeCustomerId) {
+      try {
+        await this.payments.deleteCustomer(user.stripeCustomerId);
+      } catch (e) {
+        this.logger.error(
+          `account ${userId}: payment customer not deleted (${(e as Error).message})`,
+        );
+        throw new ServiceUnavailableException(
+          "We couldn't remove your saved cards just now. Please try again in a minute.",
+        );
+      }
+    }
+
     const now = new Date();
     await this.prisma.$transaction([
       this.prisma.trip.updateMany({
@@ -87,7 +112,16 @@ export class AccountDeletionService {
       }),
       this.prisma.driverProfile.updateMany({
         where: { userId },
-        data: { licenseNo: null, status: 'offline' },
+        // Licence, plate and vehicle identify the person; the tier stays so
+        // past trips still read correctly.
+        data: {
+          licenseNo: null,
+          plateNumber: null,
+          vehicleMake: null,
+          vehicleModel: null,
+          vehicleColor: null,
+          status: 'offline',
+        },
       }),
       this.prisma.user.update({
         where: { id: userId },
@@ -97,6 +131,7 @@ export class AccountDeletionService {
           email: null,
           fullName: null,
           photoUrl: null,
+          stripeCustomerId: null,
           isActive: false,
           deletedAt: now,
         },

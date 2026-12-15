@@ -78,6 +78,19 @@ async function mockStripe(): Promise<{
 }
 
 describe('StripePaymentProvider (real HTTP against a mock endpoint)', () => {
+  it('deletes a customer (account deletion)', async () => {
+    const { base, server, hits } = await mockStripe();
+    try {
+      const provider = new StripePaymentProvider('sk_test_x', base);
+      await provider.deleteCustomer('cus_mock_1');
+      expect(hits[0].method).toBe('DELETE');
+      expect(hits[0].url).toBe('/customers/cus_mock_1');
+      expect(hits[0].auth).toBe('Bearer sk_test_x');
+    } finally {
+      server.close();
+    }
+  });
+
   it('authorizes with a manual-capture PaymentIntent in minor units', async () => {
     const { base, server, hits } = await mockStripe();
     try {

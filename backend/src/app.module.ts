@@ -40,6 +40,7 @@ import { AuditModule } from './common/audit/audit.module';
 import { ActivityModule } from './common/activity/activity.module';
 import { OpsModule } from './ops/ops.module';
 import { ContentModule } from './content/content.module';
+import { LegalModule } from './legal/legal.module';
 import { ShareModule } from './share/share.module';
 import { IncentivesModule } from './incentives/incentives.module';
 import { HealthController } from './health/health.controller';
@@ -88,6 +89,7 @@ import { HealthController } from './health/health.controller';
     SupportModule,
     BackgroundModule,
     ContentModule,
+    LegalModule,
     ShareModule, // live trip tracking links (public, token-gated)
   ],
   controllers: [HealthController],

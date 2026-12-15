@@ -5,6 +5,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { RedisService } from '../src/common/redis/redis.service';
 import { LedgerService } from '../src/ledger/ledger.service';
+import { PAYMENT_PROVIDER, PaymentProvider } from '../src/payments/payment-provider.interface';
 
 /** Self-service account deletion through the real HTTP stack. */
 describe('Account deletion (e2e)', () => {
@@ -112,6 +113,50 @@ describe('Account deletion (e2e)', () => {
     expect(places.body).toEqual([]);
   });
 
+  it('deletes the payment customer (saved cards) with the account', async () => {
+    const provider = app.get<PaymentProvider>(PAYMENT_PROVIDER);
+    const del = jest.spyOn(provider, 'deleteCustomer').mockResolvedValue(undefined);
+    try {
+      const rider = await login(phone());
+      await prisma.user.update({ where: { id: rider.id }, data: { stripeCustomerId: 'cus_e2e_del' } });
+      await request(server)
+        .delete('/api/v1/users/me')
+        .set({ Authorization: `Bearer ${rider.token}` })
+        .expect(200);
+      expect(del).toHaveBeenCalledWith('cus_e2e_del');
+      const row = await prisma.user.findUnique({ where: { id: rider.id } });
+      expect(row?.stripeCustomerId).toBeNull();
+    } finally {
+      del.mockRestore();
+    }
+  });
+
+  it('erases nothing when the payment customer cannot be deleted yet', async () => {
+    const provider = app.get<PaymentProvider>(PAYMENT_PROVIDER);
+    const del = jest
+      .spyOn(provider, 'deleteCustomer')
+      .mockRejectedValue(new Error('Stripe unreachable'));
+    try {
+      const rider = await login(phone());
+      await prisma.user.update({
+        where: { id: rider.id },
+        data: { stripeCustomerId: 'cus_e2e_keep', fullName: 'Still Here' },
+      });
+      const res = await request(server)
+        .delete('/api/v1/users/me')
+        .set({ Authorization: `Bearer ${rider.token}` });
+      expect(res.status).toBe(503);
+      expect(res.body.message).toMatch(/try again/);
+      // Our reference survives, so a retry can still delete it at Stripe.
+      const row = await prisma.user.findUnique({ where: { id: rider.id } });
+      expect(row?.stripeCustomerId).toBe('cus_e2e_keep');
+      expect(row?.fullName).toBe('Still Here');
+      expect(row?.deletedAt).toBeNull();
+    } finally {
+      del.mockRestore();
+    }
+  });
+
   it('refuses while a ride is in progress', async () => {
     const rider = await login(phone());
     await trip(rider.id, 'in_progress');
@@ -126,7 +171,16 @@ describe('Account deletion (e2e)', () => {
   it('refuses a driver with unwithdrawn earnings, then allows it at zero', async () => {
     const driver = await login(phone());
     await prisma.user.update({ where: { id: driver.id }, data: { role: 'driver' } });
-    await prisma.driverProfile.create({ data: { userId: driver.id, licenseNo: 'AB1234567' } });
+    await prisma.driverProfile.create({
+      data: {
+        userId: driver.id,
+        licenseNo: 'AB1234567',
+        plateNumber: '8ABC123',
+        vehicleMake: 'Toyota',
+        vehicleModel: 'Camry',
+        vehicleColor: 'White',
+      },
+    });
     await ledger.record(driver.id, 'earning', 25, { note: 'seed' });
     const auth = { Authorization: `Bearer ${driver.token}` };
 
@@ -138,6 +192,11 @@ describe('Account deletion (e2e)', () => {
     await request(server).delete('/api/v1/users/me').set(auth).expect(200);
     const profile = await prisma.driverProfile.findUnique({ where: { userId: driver.id } });
     expect(profile?.licenseNo).toBeNull();
+    // Plate and vehicle identify the driver too.
+    expect(profile?.plateNumber).toBeNull();
+    expect(profile?.vehicleMake).toBeNull();
+    expect(profile?.vehicleModel).toBeNull();
+    expect(profile?.vehicleColor).toBeNull();
     await prisma.driverProfile.delete({ where: { userId: driver.id } });
   });
 });

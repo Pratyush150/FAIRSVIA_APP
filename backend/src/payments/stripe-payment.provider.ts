@@ -152,6 +152,23 @@ export class StripePaymentProvider implements PaymentProvider {
     return data.id as string;
   }
 
+  async deleteCustomer(customerRef: string): Promise<void> {
+    // DELETE /v1/customers/{id} also detaches every saved card. Stripe keeps
+    // past charges (its own legal retention); the person's details go.
+    let res: Response;
+    try {
+      res = await fetch(`${this.base}/customers/${encodeURIComponent(customerRef)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${this.secretKey}` },
+      });
+    } catch (e) {
+      throw new BadGatewayException(`Stripe unreachable: ${(e as Error).message}`);
+    }
+    // Already deleted (or never existed in this Stripe account): nothing left.
+    if (res.status === 404) return;
+    await this.parse(res);
+  }
+
   async createSetupIntent(customerRef: string): Promise<SetupIntentResult> {
     // Ephemeral key first — the mobile SDK reads the customer's methods with it.
     const ephemeral = await this.post(

@@ -1072,6 +1072,13 @@ export class PaymentsService {
     return { received: true };
   }
 
+  /** Delete a rider's processor-side Customer and saved cards (account
+   *  deletion). Throws if the processor can't be reached: the caller must
+   *  not erase its own reference to a customer that still exists. */
+  async deleteCustomer(customerRef: string): Promise<void> {
+    await this.provider.deleteCustomer(customerRef);
+  }
+
   /**
    * Return the rider's provider customer ref, creating (and persisting) one on
    * first use. Charges/holds reference this — never the raw internal user id.
