@@ -72,6 +72,10 @@ describe('FcmPushProvider.send', () => {
       body: 'On the way',
     });
     expect(body.message.data).toEqual({ tripId: 't1' });
+    expect(body.message.android).toEqual({
+      priority: 'high',
+      notification: { channel_id: 'fairsvia_default', sound: 'default' },
+    });
   });
 
   it('caches the access token across sends (1 oauth + N sends)', async () => {

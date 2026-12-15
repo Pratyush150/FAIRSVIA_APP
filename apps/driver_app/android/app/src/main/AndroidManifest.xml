@@ -1,11 +1,15 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Driver needs foreground + background location while online so the car
-         keeps updating on the rider's map even when the app is backgrounded
-         mid-ride. geolocator runs a foreground service (below perms) to keep the
-         GPS alive; ACCESS_BACKGROUND_LOCATION is the Android 10+ grant for it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The car keeps updating on the rider's map while the app is backgrounded
+         through geolocator's LOCATION FOREGROUND SERVICE (perms below), which
+         runs on the "while using the app" grant, the only one the app asks for
+         (LocationPrimingPage). ACCESS_BACKGROUND_LOCATION is therefore NOT
+         needed, and declaring it pulls the app into Play's background-location
+         review (declaration form + video) for a permission it never requests.
+         tools:node="remove" also keeps any plugin from merging it back in. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <!-- geolocator's foreground location service takes a wake lock to keep the
@@ -19,7 +23,7 @@
     <application
         android:label="FAIRSVIA Driver"
         android:name="${applicationName}"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:icon="@mipmap/ic_launcher">
         <!-- Google Maps SDK key, injected from android/secrets.properties
              (gitignored) via the ${MAPS_API_KEY} manifest placeholder. -->
@@ -32,6 +36,12 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_fairsvia" />
+        <!-- Channel for pushes that arrive while the app is in the background;
+             created at startup in MainActivity and named in the backend's FCM
+             payload (ANDROID_CHANNEL_ID in fcm-push.provider.ts). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="fairsvia_default" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

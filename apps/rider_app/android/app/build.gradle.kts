@@ -14,6 +14,20 @@ val releaseKey = Properties().apply {
     if (releaseKeyFile.exists()) releaseKeyFile.inputStream().use { load(it) }
 }
 
+// android:usesCleartextTraffic. Off in a release build unless that build's own
+// API_BASE_URL is http:// (a LAN test build); a store build pointed at https://
+// can never fall back to plaintext. Debug/profile builds keep it on for
+// localhost and LAN servers. Flutter hands dart-defines to Gradle as base64.
+val releaseApiBaseUrl: String = ((project.findProperty("dart-defines") as String?)
+    ?.split(",")
+    ?.filter { it.isNotBlank() }
+    ?.map { d: String -> String(Base64.getDecoder().decode(d), Charsets.UTF_8) }
+    ?: emptyList())
+    .firstOrNull { it.startsWith("API_BASE_URL=") }
+    ?.removePrefix("API_BASE_URL=")
+    ?: ""
+val releaseAllowsCleartext: Boolean = releaseApiBaseUrl.startsWith("http://")
+
 // Google Maps SDK key, read from android/secrets.properties (gitignored) and
 // injected as the ${MAPS_API_KEY} manifest placeholder. Empty when absent so the
 // build never fails on a missing key (the map just won't render).
@@ -68,6 +82,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+        manifestPlaceholders["usesCleartextTraffic"] = "true"
         manifestPlaceholders["appLabel"] = variantLabel ?: "FAIRSVIA Rider"
         if (variantLabel != null) applicationIdSuffix = ".$themeVariant"
     }
@@ -92,6 +107,7 @@ android {
             // build a store bundle without the key.
             signingConfig = if (releaseKeyFile.exists())
                 signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            manifestPlaceholders["usesCleartextTraffic"] = releaseAllowsCleartext.toString()
         }
     }
 
