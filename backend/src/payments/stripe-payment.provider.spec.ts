@@ -1,6 +1,10 @@
 import { createServer, IncomingMessage, Server } from 'http';
 import { AddressInfo } from 'net';
-import { STRIPE_APP_TAG, StripePaymentProvider } from './stripe-payment.provider';
+import {
+  STRIPE_APP_TAG,
+  StripePaymentProvider,
+  statementDescriptorSuffix,
+} from './stripe-payment.provider';
 
 interface Hit {
   method?: string;
@@ -108,6 +112,42 @@ describe('StripePaymentProvider (real HTTP against a mock endpoint)', () => {
     } finally {
       server.close();
     }
+  });
+
+  it('sends the configured statement-descriptor suffix on holds and charges', async () => {
+    const { base, server, hits } = await mockStripe();
+    try {
+      const provider = new StripePaymentProvider('sk_test_x', base, {
+        statementDescriptorSuffix: 'fairsvia',
+      });
+      await provider.authorize({ amount: 5, currency: 'USD' });
+      await provider.charge({ amount: 2, currency: 'USD' });
+      for (const h of hits.filter((x) => x.url === '/payment_intents')) {
+        expect(new URLSearchParams(h.body).get('statement_descriptor_suffix')).toBe('FAIRSVIA');
+      }
+      expect(hits.filter((x) => x.url === '/payment_intents')).toHaveLength(2);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('sends no descriptor when none is configured (account default)', async () => {
+    const { base, server, hits } = await mockStripe();
+    try {
+      const provider = new StripePaymentProvider('sk_test_x', base);
+      await provider.authorize({ amount: 5, currency: 'USD' });
+      expect(new URLSearchParams(hits[0].body).has('statement_descriptor_suffix')).toBe(false);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('drops a suffix Stripe would refuse instead of failing every charge', () => {
+    expect(statementDescriptorSuffix('FAIRSVIA RIDE')).toBe('FAIRSVIA RIDE');
+    expect(statementDescriptorSuffix('  ')).toBeUndefined();
+    expect(statementDescriptorSuffix('12345')).toBeUndefined(); // no letter
+    expect(statementDescriptorSuffix('FAIRS*VIA')).toBeUndefined(); // forbidden char
+    expect(statementDescriptorSuffix('A'.repeat(21))).toBeUndefined(); // too long
   });
 
   // The Stripe account is shared with RideVela: everything FAIRSVIA creates

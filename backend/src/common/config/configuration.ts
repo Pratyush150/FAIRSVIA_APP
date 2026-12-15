@@ -85,6 +85,12 @@ export interface AppConfig {
   stripePublishableKey: string;
   /** Signing secret (whsec_...) for verifying incoming Stripe webhooks. */
   stripeWebhookSecret: string;
+  /** Optional suffix for the card-statement line of every charge
+   *  (STRIPE_STATEMENT_DESCRIPTOR_SUFFIX). The bank shows the account's
+   *  shortened descriptor (a dashboard setting) + "* " + this. The Stripe
+   *  account is shared with RideVela, so "FAIRSVIA" here tells riders which
+   *  app charged them. Empty = Stripe's account default only. */
+  stripeStatementDescriptorSuffix: string;
   /** Deep links Stripe Connect onboarding returns to (driver app). */
   stripeConnectReturnUrl: string;
   stripeConnectRefreshUrl: string;
@@ -302,6 +308,7 @@ export default (): AppConfig => {
   stripeSecretKey,
   stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY ?? '',
   stripeWebhookSecret,
+  stripeStatementDescriptorSuffix: (process.env.STRIPE_STATEMENT_DESCRIPTOR_SUFFIX ?? '').trim(),
   stripeConnectReturnUrl:
     process.env.STRIPE_CONNECT_RETURN_URL ?? 'fairsviaapp-driver://connect/return',
   stripeConnectRefreshUrl:

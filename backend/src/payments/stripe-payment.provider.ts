@@ -29,6 +29,27 @@ import {
 export const STRIPE_APP_TAG = 'fairsvia';
 const APP_LABEL = 'FAIRSVIA';
 
+/**
+ * A usable `statement_descriptor_suffix`, or undefined. Stripe's rules for
+ * card statements: Latin letters, digits and spaces with at least one letter,
+ * none of < > \ ' " *, and the bank line (shortened prefix + "* " + suffix)
+ * at most 22 characters, so the suffix itself is capped at 20 here; Stripe
+ * still truncates against the real prefix. An invalid value is dropped with a
+ * warning rather than failing every charge.
+ */
+export function statementDescriptorSuffix(raw: string | undefined, logger?: Logger): string | undefined {
+  const v = (raw ?? '').trim().toUpperCase();
+  if (!v) return undefined;
+  if (v.length > 20 || !/[A-Z]/.test(v) || !/^[A-Z0-9 .,&-]+$/.test(v)) {
+    logger?.warn(
+      `STRIPE_STATEMENT_DESCRIPTOR_SUFFIX "${v}" is not a valid card-statement suffix ` +
+        '(Latin letters/digits, at least one letter, at most 20 characters); not sent',
+    );
+    return undefined;
+  }
+  return v;
+}
+
 export class StripePaymentProvider implements PaymentProvider {
   readonly needsSavedCard: boolean = true;
   private readonly logger = new Logger('StripePayments');
@@ -38,13 +59,17 @@ export class StripePaymentProvider implements PaymentProvider {
   // with the SDK when upgrading.
   private static readonly EPHEMERAL_KEY_API_VERSION = '2024-06-20';
 
+  private readonly descriptorSuffix: string | undefined;
+
   constructor(
     private readonly secretKey: string,
     // Defaults to the live Stripe host; overridable (STRIPE_API_BASE_URL) so the
     // integration path can be validated against a local mock endpoint.
     private readonly base = 'https://api.stripe.com/v1',
+    opts: { statementDescriptorSuffix?: string } = {},
   ) {
     this.logger.log(`Using Stripe payment provider (${this.base})`);
+    this.descriptorSuffix = statementDescriptorSuffix(opts.statementDescriptorSuffix, this.logger);
   }
 
   async authorize(params: AuthorizeParams): Promise<PaymentIntentResult> {
@@ -60,6 +85,7 @@ export class StripePaymentProvider implements PaymentProvider {
     if (params.methodRef) body.payment_method = params.methodRef;
     body.description = this.describe(params.description);
     body['metadata[app]'] = STRIPE_APP_TAG;
+    if (this.descriptorSuffix) body.statement_descriptor_suffix = this.descriptorSuffix;
 
     const data = await this.post('/payment_intents', body, {
       idempotencyKey: params.idempotencyKey,
@@ -97,6 +123,7 @@ export class StripePaymentProvider implements PaymentProvider {
     if (params.methodRef) body.payment_method = params.methodRef;
     body.description = this.describe(params.description);
     body['metadata[app]'] = STRIPE_APP_TAG;
+    if (this.descriptorSuffix) body.statement_descriptor_suffix = this.descriptorSuffix;
     const data = await this.post('/payment_intents', body, {
       idempotencyKey: params.idempotencyKey,
     });

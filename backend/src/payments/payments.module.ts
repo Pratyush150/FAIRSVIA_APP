@@ -32,7 +32,9 @@ import { StripePaymentProvider } from './stripe-payment.provider';
         if (key && key.length > 0) {
           Logger.log('Using Stripe payment provider', 'PaymentsModule');
           const base = config.get<string>('stripeApiBaseUrl');
-          return new StripePaymentProvider(key, base);
+          return new StripePaymentProvider(key, base, {
+            statementDescriptorSuffix: config.get<string>('stripeStatementDescriptorSuffix'),
+          });
         }
         return new MockPaymentProvider();
       },
