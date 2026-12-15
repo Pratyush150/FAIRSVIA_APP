@@ -7,6 +7,7 @@ import 'package:shared_models/shared_models.dart';
 import '../network/api_exception.dart';
 import '../realtime/realtime_client.dart';
 import 'chat_remote_data_source.dart';
+import 'chat_report_sheet.dart';
 import 'chat_widgets.dart';
 
 /// Uber-style one-tap canned phrases. The icons are kept for API
@@ -212,6 +213,34 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               ),
           ],
         ),
+        actions: [
+          PopupMenuButton<String>(
+            key: const Key('chat-menu'),
+            icon: const Icon(PhosphorIconsRegular.dotsThreeVertical),
+            tooltip: 'More',
+            onSelected: (v) => v == 'report' ? _report() : _block(),
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                key: Key('chat-report'),
+                value: 'report',
+                child: ListTile(
+                  leading: Icon(PhosphorIconsRegular.flag),
+                  title: Text('Report chat'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem(
+                key: const Key('chat-block'),
+                value: 'block',
+                child: ListTile(
+                  leading: const Icon(PhosphorIconsRegular.prohibit),
+                  title: Text('Block ${_peerLabel()}'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -225,6 +254,72 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         ],
       ),
     );
+  }
+
+  /// "this driver" / "this rider", for menu and sheet wording.
+  String _peerLabel() => 'this ${widget.peerRole}';
+
+  Future<void> _report() async {
+    final choice = await showChatReportSheet(context, peerLabel: _peerLabel());
+    if (choice == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final r = await widget.chat.report(
+        widget.tripId,
+        reason: choice.reason,
+        note: choice.note,
+        block: choice.block,
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            r.blocked
+                ? "Report sent and ${_peerLabel()} blocked. Our safety team will review it."
+                : 'Report sent. Our safety team will review it.',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _block() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Block ${_peerLabel()}?'),
+        content: const Text(
+          "You won't be matched with them again. This doesn't cancel the "
+          'current ride; to report what happened, use Report chat.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('confirm-block'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.chat.blockPeer(widget.tripId);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            "Blocked. You won't be matched again. Undo in Account → Blocked people.",
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   Widget _body(BuildContext context) {

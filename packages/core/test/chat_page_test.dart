@@ -378,4 +378,80 @@ void main() {
     await tester.pumpAndSettle();
     verify(() => chat.send('trip1', 'Thanks!')).called(1);
   });
+
+  group('report and block', () {
+    Future<void> open(WidgetTester tester) async {
+      usePhone(tester);
+      when(() => chat.history('trip1')).thenAnswer((_) async => []);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatPage(
+            tripId: 'trip1',
+            currentUserId: 'me',
+            title: 'Dana',
+            chat: chat,
+            realtime: realtime,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('report: needs a reason, sends note and block, confirms', (
+      tester,
+    ) async {
+      when(
+        () => chat.report(
+          'trip1',
+          reason: any(named: 'reason'),
+          note: any(named: 'note'),
+          block: any(named: 'block'),
+        ),
+      ).thenAnswer(
+        (_) async => const ChatReportResult(ticketId: 't', blocked: true),
+      );
+      await open(tester);
+      await tester.tap(find.text('Report chat'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("This driver isn't told who reported."), findsOneWidget);
+
+      // No reason yet: can't send.
+      final submit = find.byKey(const Key('report-submit'));
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      await tester.tap(find.byKey(const ValueKey('report-reason-harassment')));
+      await tester.enterText(find.byKey(const Key('report-note')), 'rude');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      verify(
+        () => chat.report('trip1', reason: 'harassment', note: 'rude', block: true),
+      ).called(1);
+      expect(find.textContaining('Report sent and this driver blocked'), findsOneWidget);
+    });
+
+    testWidgets('block: asks first, then blocks', (tester) async {
+      when(() => chat.blockPeer('trip1')).thenAnswer((_) async {});
+      await open(tester);
+      await tester.tap(find.text('Block this driver'));
+      await tester.pumpAndSettle();
+      expect(find.text('Block this driver?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('confirm-block')));
+      await tester.pumpAndSettle();
+      verify(() => chat.blockPeer('trip1')).called(1);
+      expect(find.textContaining('Blocked.'), findsOneWidget);
+    });
+
+    testWidgets('block: cancelling sends nothing', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Block this driver'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      verifyNever(() => chat.blockPeer(any()));
+    });
+  });
 }
