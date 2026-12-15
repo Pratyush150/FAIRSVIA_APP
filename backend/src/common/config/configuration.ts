@@ -24,6 +24,16 @@ export interface AppConfig {
      *  provider yet). Empty = no echo over the public edge at all.
      *  On-network requests are unaffected. */
     publicEchoPhones: string[];
+    /** Store-review accounts (REVIEW_LOGIN_EMAILS / REVIEW_LOGIN_PHONES +
+     *  REVIEW_LOGIN_CODE). Google and Apple reviewers must be able to sign in,
+     *  and they can't read a code sent to an inbox or phone of ours. For these
+     *  addresses/numbers nothing is sent and the fixed code (given in the
+     *  store's review notes) is accepted instead of a random one; still rate-
+     *  and attempt-limited, never echoed. Off unless a list and the code are
+     *  set; the code must be OTP_LENGTH digits; admins are never eligible. */
+    reviewEmails: string[];
+    reviewPhones: string[];
+    reviewCode: string;
   };
   /** Which sign-in methods the API accepts: `email` (code by email) and/or
    *  `phone` (code by SMS). The apps currently sign in by email only. Dev
@@ -260,6 +270,15 @@ export default (): AppConfig => {
       .split(',')
       .map((p) => p.trim())
       .filter(Boolean),
+    reviewEmails: (process.env.REVIEW_LOGIN_EMAILS ?? '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+    reviewPhones: (process.env.REVIEW_LOGIN_PHONES ?? '')
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean),
+    reviewCode: (process.env.REVIEW_LOGIN_CODE ?? '').trim(),
   },
   smsProvider,
   twilio: {

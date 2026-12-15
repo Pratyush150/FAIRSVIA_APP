@@ -91,9 +91,17 @@ export class AuthService {
       );
     }
 
-    const code = this.generateNumericCode(otpCfg.length);
+    // Store-review account: the fixed code from the review notes, no email
+    // (the inbox isn't one the reviewer can read). Rate- and attempt-limited
+    // like any other sign-in; the code is never echoed.
+    const review = await this.reviewCodeFor('email', email);
+    const code = review ?? this.generateNumericCode(otpCfg.length);
     await this.redis.setEx(this.otpKey(key), this.sha256(code), otpCfg.ttlSeconds);
     await this.redis.del(this.otpAttemptsKey(key));
+    if (review) {
+      this.logger.log(`sign-in code for store-review account ${email}: fixed code, no email sent`);
+      return { requestId: randomUUID() };
+    }
 
     try {
       await this.email.sendSignInCode(email, code, Math.round(otpCfg.ttlSeconds / 60));
@@ -197,9 +205,14 @@ export class AuthService {
       );
     }
 
-    const code = this.generateNumericCode(otpCfg.length);
+    const review = await this.reviewCodeFor('phone', phone);
+    const code = review ?? this.generateNumericCode(otpCfg.length);
     await this.redis.setEx(this.otpKey(phone), this.sha256(code), otpCfg.ttlSeconds);
     await this.redis.del(this.otpAttemptsKey(phone));
+    if (review) {
+      this.logger.log(`OTP for store-review account ${phone}: fixed code, no SMS sent`);
+      return { requestId: randomUUID() };
+    }
 
     await this.sms.sendOtp(phone, code);
 
@@ -217,6 +230,35 @@ export class AuthService {
         allowed.includes(phone) ||
         (allowed.includes('*') && !admins.includes(phone)));
     return echo ? { requestId, devCode: code } : { requestId };
+  }
+
+  /** The fixed review code for this email/phone, or null when it is not a
+   *  store-review account (or the feature is off or misconfigured). */
+  private async reviewCodeFor(kind: 'email' | 'phone', id: string): Promise<string | null> {
+    const otpCfg = this.config.get<{
+      length: number;
+      reviewEmails?: string[];
+      reviewPhones?: string[];
+      reviewCode?: string;
+    }>('otp')!;
+    const list = (kind === 'email' ? otpCfg.reviewEmails : otpCfg.reviewPhones) ?? [];
+    const code = otpCfg.reviewCode ?? '';
+    if (!code || !list.includes(id)) return null;
+    if (!new RegExp(`^\\d{${otpCfg.length}}$`).test(code)) {
+      this.logger.warn(`REVIEW_LOGIN_CODE must be ${otpCfg.length} digits; review login disabled`);
+      return null;
+    }
+    // An admin must never be reachable with a code printed in a store
+    // listing's review notes: not one named in ADMIN_*, nor one promoted in
+    // the database.
+    const admins = this.config.get<string[]>(kind === 'email' ? 'adminEmails' : 'adminPhones') ?? [];
+    if (admins.includes(id)) return null;
+    const existing = await this.prisma.user.findUnique({
+      where: kind === 'email' ? { email: id } : { phone: id },
+      select: { role: true },
+    });
+    if (existing?.role === UserRole.admin) return null;
+    return code;
   }
 
   private generateNumericCode(length: number): string {

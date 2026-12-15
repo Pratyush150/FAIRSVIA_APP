@@ -59,17 +59,37 @@ below refuses to make a store build.
 - [ ] Store listing: name, short and full description, icon (512 px), feature
       graphic (1024×500), phone screenshots.
 - [ ] Privacy policy URL (public); the same URL as `PRIVACY_URL`.
-- [ ] Data safety form: email, phone, name, precise location (driver: also in
-      the background), payment info (handled by Stripe), photos (driver
-      documents), crash data (if Sentry is on).
+- [ ] Data safety form: email, phone, name, precise location (driver: also
+      while the app is in the background, through a foreground service; the
+      app does not hold the background-location permission), payment info
+      (handled by Stripe), photos (driver documents), crash data (if Sentry
+      is on).
+- [ ] Account deletion URL (Data safety, and "Delete account" in App
+      content): `https://<public API host>/api/v1/public/delete-account`
+      (e.g. `https://api.fairsvia.com/api/v1/public/delete-account`). No
+      login; the person confirms with a code sent to their email, then the
+      account is deleted exactly as in the app.
 - [ ] Content rating questionnaire; target audience (18+).
-- [ ] App access: give the reviewers a test sign-in. Sign-in is by email code,
-      so set up a reviewer email address you can read, or the reviewer cannot
-      get in.
-- [ ] **Driver app: background location declaration** with a short video
-      showing why (location shared with the rider during a ride). Review
-      usually takes several days.
-- [ ] Foreground service declaration (driver app, location type).
+- [ ] App access: reviewers sign in with a fixed code (store-review login).
+      In `backend/.env.prod` (never in git) set
+      `REVIEW_LOGIN_EMAILS=<one address per app, e.g. play-review-rider@fairsvia.com,play-review-driver@fairsvia.com>`
+      and `REVIEW_LOGIN_CODE=<6 random digits>`, then recreate the backend
+      containers. For those addresses no email is sent and that code is
+      accepted; it is still rate- and attempt-limited and never works for an
+      admin. In Play Console -> App content -> App access choose "All or
+      some functionality is restricted" and give: the email address, the
+      code, and the steps ("Enter the email, tap Continue, enter the code").
+      The driver reviewer account must be approved as a driver in the admin
+      console first, or it stops at document upload. Clear both settings
+      after review if you prefer; the accounts stay.
+- [ ] Driver app: **no background-location declaration is needed**. The app
+      does not request `ACCESS_BACKGROUND_LOCATION` (removed from the manifest
+      on 2026-12-15); location while backgrounded runs on the "while using"
+      grant through the location foreground service, verified on the
+      emulator. If Play still asks, answer that the permission isn't used.
+- [ ] Foreground service declaration (driver app, `location` type): short
+      video of going online, sending the app to the background, and the
+      ongoing notification staying while the rider's map keeps updating.
 - [ ] Upload the `.aab` files to **Internal testing** first, install from Play,
       check, then promote.
 

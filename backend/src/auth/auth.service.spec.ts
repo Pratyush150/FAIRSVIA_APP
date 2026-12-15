@@ -75,7 +75,7 @@ describe('AuthService', () => {
     get: jest.fn((key: string) => {
       switch (key) {
         case 'otp':
-          return { ttlSeconds: 300, length: 6, maxAttempts: 5, devEcho: true };
+          return otpCfg;
         case 'jwt':
           return {
             accessSecret: 'a',
@@ -91,6 +91,8 @@ describe('AuthService', () => {
           return emailEcho;
         case 'adminEmails':
           return ['boss@example.com'];
+        case 'adminPhones':
+          return ['+15550000001'];
         default:
           return undefined;
       }
@@ -98,6 +100,7 @@ describe('AuthService', () => {
   };
 
   let channels: string[];
+  let otpCfg: Record<string, unknown>;
   let emailEcho: boolean;
   let sentEmail: { to: string; code: string } | null;
   let emailFails: boolean;
@@ -122,6 +125,8 @@ describe('AuthService', () => {
     emailFails = false;
     channels = ['email', 'phone'];
     emailEcho = true;
+    otpCfg = { ttlSeconds: 300, length: 6, maxAttempts: 5, devEcho: true };
+    prisma.user.findUnique.mockResolvedValue(null);
     jest.clearAllMocks();
     service = new AuthService(
       prisma as never,
@@ -383,6 +388,77 @@ describe('AuthService', () => {
         where: { userId: 'user-1', revoked: false },
         data: { revoked: true },
       });
+    });
+  });
+
+  describe('store-review login', () => {
+    const review = (extra: Record<string, unknown> = {}) => {
+      otpCfg = {
+        ...otpCfg,
+        reviewEmails: ['review@fairsvia.test'],
+        reviewPhones: ['+15550000099'],
+        reviewCode: '424242',
+        ...extra,
+      };
+    };
+
+    it('email: sends nothing, echoes nothing, accepts the fixed code', async () => {
+      review();
+      const res = await service.requestEmailOtp('Review@FAIRSVIA.test');
+      expect(sentEmail).toBeNull();
+      expect(res.devCode).toBeUndefined();
+      const out = await service.verifyEmailOtp('review@fairsvia.test', '424242');
+      expect(out.user.email).toBe('review@fairsvia.test');
+    });
+
+    it('phone: sends no SMS and accepts the fixed code', async () => {
+      review();
+      const res = await service.requestOtp('+15550000099');
+      expect(sentOtp).toBeNull();
+      expect(res.devCode).toBeUndefined();
+      const out = await service.verifyOtp('+15550000099', '424242');
+      expect(out.user.phone).toBe('+15550000099');
+    });
+
+    it('is still attempt-limited: a wrong code is refused', async () => {
+      review();
+      await service.requestEmailOtp('review@fairsvia.test');
+      await expect(service.verifyEmailOtp('review@fairsvia.test', '000000')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('is still rate-limited', async () => {
+      review();
+      for (let i = 0; i < 5; i++) await service.requestEmailOtp('review@fairsvia.test');
+      await expect(service.requestEmailOtp('review@fairsvia.test')).rejects.toBeInstanceOf(
+        HttpException,
+      );
+    });
+
+    it('other accounts still get a real, random code', async () => {
+      review();
+      const res = await service.requestEmailOtp('someone@example.com');
+      expect(sentEmail?.to).toBe('someone@example.com');
+      expect(sentEmail?.code).not.toBe('424242');
+      expect(res.devCode).toBe(sentEmail?.code);
+    });
+
+    it('never applies to an admin (env list or database role)', async () => {
+      review({ reviewEmails: ['boss@example.com', 'promoted@example.com'], reviewPhones: ['+15550000001'] });
+      await service.requestEmailOtp('boss@example.com');
+      expect(sentEmail?.to).toBe('boss@example.com'); // a real code was sent instead
+      await service.requestOtp('+15550000001');
+      expect(sentOtp?.phone).toBe('+15550000001');
+      prisma.user.findUnique.mockResolvedValue({ role: 'admin' });
+      await service.requestEmailOtp('promoted@example.com');
+      expect(email.sendSignInCode).toHaveBeenLastCalledWith('promoted@example.com', expect.any(String), 5);
+    });
+
+    it('is off when the code is the wrong length', async () => {
+      review({ reviewCode: '1234' });
+      await service.requestEmailOtp('review@fairsvia.test');
+      expect(sentEmail?.to).toBe('review@fairsvia.test');
     });
   });
 });
