@@ -33,6 +33,7 @@ import { PromoModule } from './promo/promo.module';
 import { ScheduledModule } from './scheduled/scheduled.module';
 import { LedgerModule } from './ledger/ledger.module';
 import { FavoritesModule } from './favorites/favorites.module';
+import { BlocksModule } from './blocks/blocks.module';
 import { SupportModule } from './support/support.module';
 import { BackgroundModule } from './background/background.module';
 import { EmailModule } from './email/email.module';
@@ -40,6 +41,7 @@ import { AuditModule } from './common/audit/audit.module';
 import { ActivityModule } from './common/activity/activity.module';
 import { OpsModule } from './ops/ops.module';
 import { ContentModule } from './content/content.module';
+import { LegalModule } from './legal/legal.module';
 import { ShareModule } from './share/share.module';
 import { IncentivesModule } from './incentives/incentives.module';
 import { HealthController } from './health/health.controller';
@@ -85,9 +87,11 @@ import { HealthController } from './health/health.controller';
     LedgerModule,
     IncentivesModule, // acceptance/cancellation rates + quests
     FavoritesModule,
+    BlocksModule,
     SupportModule,
     BackgroundModule,
     ContentModule,
+    LegalModule,
     ShareModule, // live trip tracking links (public, token-gated)
   ],
   controllers: [HealthController],

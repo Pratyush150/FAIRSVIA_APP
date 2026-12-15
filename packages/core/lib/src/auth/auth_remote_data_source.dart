@@ -17,11 +17,17 @@ class AuthRemoteDataSource {
 
   final Dio _dio;
 
-  Future<OtpRequestResult> requestOtp(String phone) async {
+  /// True for an email address; anything else is an E.164 phone number.
+  static bool isEmail(String identifier) => identifier.contains('@');
+
+  /// Request a sign-in code for [identifier]: an email address (code by
+  /// email, `/auth/email/request`) or a phone number (code by SMS).
+  Future<OtpRequestResult> requestOtp(String identifier) async {
     try {
+      final email = isEmail(identifier);
       final res = await _dio.post<Map<String, dynamic>>(
-        '/auth/otp/request',
-        data: {'phone': phone},
+        email ? '/auth/email/request' : '/auth/otp/request',
+        data: email ? {'email': identifier} : {'phone': identifier},
       );
       final data = res.data ?? const {};
       return OtpRequestResult(
@@ -33,11 +39,14 @@ class AuthRemoteDataSource {
     }
   }
 
-  Future<AuthSession> verifyOtp(String phone, String code) async {
+  Future<AuthSession> verifyOtp(String identifier, String code) async {
     try {
+      final email = isEmail(identifier);
       final res = await _dio.post<Map<String, dynamic>>(
-        '/auth/otp/verify',
-        data: {'phone': phone, 'code': code},
+        email ? '/auth/email/verify' : '/auth/otp/verify',
+        data: email
+            ? {'email': identifier, 'code': code}
+            : {'phone': identifier, 'code': code},
       );
       return AuthSession.fromJson(res.data!);
     } on DioException catch (e) {

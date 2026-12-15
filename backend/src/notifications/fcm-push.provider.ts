@@ -15,6 +15,10 @@ export interface FcmServiceAccount {
 }
 
 const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+/** Android channel the apps create at startup (MainActivity, manifest
+ *  default_notification_channel_id). Must match, or Android 8+ files the push
+ *  under a low-priority "Miscellaneous" channel. */
+export const ANDROID_CHANNEL_ID = 'fairsvia_default';
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
 /**
@@ -66,6 +70,10 @@ export class FcmPushProvider implements PushProvider {
           token: target.token,
           notification: { title: message.title, body: message.body },
           ...(message.data ? { data: message.data } : {}),
+          android: {
+            priority: 'high',
+            notification: { channel_id: ANDROID_CHANNEL_ID, sound: 'default' },
+          },
         },
       }),
       signal: AbortSignal.timeout(10000),

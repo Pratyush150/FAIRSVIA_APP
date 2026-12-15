@@ -9,7 +9,7 @@
     <application
         android:label="${appLabel}"
         android:name="${applicationName}"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:icon="@mipmap/ic_launcher">
         <!-- Google Maps SDK key, injected from android/secrets.properties
              (gitignored) via the ${MAPS_API_KEY} manifest placeholder. -->
@@ -22,6 +22,12 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_fairsvia" />
+        <!-- Channel for pushes that arrive while the app is in the background;
+             created at startup in MainActivity and named in the backend's FCM
+             payload (ANDROID_CHANNEL_ID in fcm-push.provider.ts). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="fairsvia_default" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

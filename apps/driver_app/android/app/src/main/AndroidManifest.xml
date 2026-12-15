@@ -1,11 +1,15 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Driver needs foreground + background location while online so the car
-         keeps updating on the rider's map even when the app is backgrounded
-         mid-ride. geolocator runs a foreground service (below perms) to keep the
-         GPS alive; ACCESS_BACKGROUND_LOCATION is the Android 10+ grant for it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The car keeps updating on the rider's map while the app is backgrounded
+         through geolocator's LOCATION FOREGROUND SERVICE (perms below), which
+         runs on the "while using the app" grant, the only one the app asks for
+         (LocationPrimingPage). ACCESS_BACKGROUND_LOCATION is therefore NOT
+         needed, and declaring it pulls the app into Play's background-location
+         review (declaration form + video) for a permission it never requests.
+         tools:node="remove" also keeps any plugin from merging it back in. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <!-- geolocator's foreground location service takes a wake lock to keep the
@@ -19,7 +23,7 @@
     <application
         android:label="FAIRSVIA Driver"
         android:name="${applicationName}"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:icon="@mipmap/ic_launcher">
         <!-- Google Maps SDK key, injected from android/secrets.properties
              (gitignored) via the ${MAPS_API_KEY} manifest placeholder. -->
@@ -32,6 +36,12 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_fairsvia" />
+        <!-- Channel for pushes that arrive while the app is in the background;
+             created at startup in MainActivity and named in the backend's FCM
+             payload (ANDROID_CHANNEL_ID in fcm-push.provider.ts). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="fairsvia_default" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -53,6 +63,19 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Stripe Connect payout onboarding: the backend's "done" / "link
+                 expired" pages link to fairsviaapp-driver://connect/... to bring
+                 the driver back here (same scheme as iOS Info.plist). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="fairsviaapp-driver" android:host="connect"/>
+            </intent-filter>
+            <!-- The link only needs to bring the app forward; the payouts screen
+                 re-checks status itself. Keep Flutter from treating the URL as a
+                 route to push. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

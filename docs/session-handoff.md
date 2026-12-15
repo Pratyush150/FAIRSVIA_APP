@@ -9,7 +9,7 @@ particularly rule 1 (absolute honesty), rule 2 (never quietly reduce a goal) and
 rule 8 (separation from RideVela).
 
 **This repo is FAIRSVIA** (https://github.com/Pratyush150/FAIRSVIA_APP), a
-separate product forked from RideVela (`/home/nova-robotics/ubernav`) with the
+separate product forked from RideVela (`/home/nova-robotics/pratyush/ridevela_app`) with the
 price-comparison feature removed: fares come only from FAIRSVIA's own rate card.
 Both stacks run on the same box. Never touch RideVela's checkout, containers
 (`ubernav_*`, `ridevela_*`, compose project `infra`) or database.
@@ -44,6 +44,11 @@ Both stacks run on the same box. Never touch RideVela's checkout, containers
 **Updated 2026-09-23.** The authoritative list is **`remaining-work-plan.md`**
 — rewritten that day. Key changes since this handoff was first written:
 
+- **Market (2026-12-11): first launch is the United States** (Stripe US
+  account; apps `MARKET=us`, server `MARKET_CURRENCY=USD`, `GEO_COUNTRY_CODES=us`,
+  emergency 911). Launch city, and so `BUSINESS_TZ`/`GEO_VIEWBOX`, is still
+  the owner's call. US routing needs Google Maps (billing) or a US OSM
+  extract; the bundled OSM data is Pune only. The Pune notes below are history.
 - **Market (corrected 2026-09-25): the pilot is Pune, India** — INR, km,
   +91, `Asia/Kolkata` (`MARKET=in` in the apps, `MARKET_CURRENCY=INR` on the
   server). The 2026-09-23 note here said "Uzbekistan first"; that is now a

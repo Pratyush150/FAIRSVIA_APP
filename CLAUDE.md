@@ -51,10 +51,11 @@ override default behavior. Established by the project owner (Sai Kishore).
   running dev stack. The real `backend/.env.prod` stays gitignored, never committed.
 
 ## 8. Separation from RideVela (standing)
-- FAIRSVIA (this repo, `/home/nova-robotics/fairsvia_app`) is forked from RideVela
-  (`/home/nova-robotics/ubernav`), which runs on the same box. Never modify
-  `/home/nova-robotics/ubernav` or its containers (`ubernav_*`, `ridevela_*`,
-  compose project `infra`), and never point FAIRSVIA at its database.
+- FAIRSVIA (this repo, `/home/nova-robotics/pratyush/fairsvia_app`) is forked
+  from RideVela (`/home/nova-robotics/pratyush/ridevela_app`; the folder was
+  named `ubernav` until 2026-12-08), which runs on the same box. Never modify
+  the RideVela repo or its containers (still named `ubernav_*`, plus
+  `ridevela_*`; compose project `infra`), and never point FAIRSVIA at its database.
 - No `docker system prune` (with or without `-a`).
 - Never use a Prisma shadow DB (`prisma migrate dev`) against a live database.
 
@@ -87,15 +88,23 @@ override default behavior. Established by the project owner (Sai Kishore).
   `tools/brand/recolor_lottie.py` / `recolor_png.py` (re-run after importing
   new art). No competitor price comparison: fares come only from
   FAIRSVIA's own rate card.
-- Flutter: `/home/nova-robotics/flutter/bin`. Backend runs in Docker
+- Flutter: `/home/nova-robotics/tools/mobile-sdk/flutter/bin`. Backend runs in Docker
   (`docker exec fairsvia_backend ...`), compose project `fairsvia`, network
   `fairsvia_default`; containers `fairsvia_backend`, `fairsvia_postgres`,
   `fairsvia_redis`, `fairsvia_adminer`, `fairsvia_tunnel`. Host ports: Postgres
   5532, Redis 6479, Adminer 8180 (DB user/name/password `fairsvia`).
-- Routing/geocoding: OSRM/Nominatim are NOT run by this stack by default (opt-in
-  compose profile `own-routing`, ports 5100/8181). `backend/.env` points at the
-  host's existing OSRM :5000 and Nominatim :8081 over HTTP, and uses Google geo
-  via `GOOGLE_MAPS_API_KEY`.
+- Routing/geocoding: FAIRSVIA runs its own OSRM + Nominatim (compose profile
+  `own-routing`: `docker compose -p fairsvia --profile own-routing up -d osrm
+  nominatim`; containers `fairsvia_osrm`/`fairsvia_nominatim`, host ports
+  5100/8181) on the Pune "bhukum" extract in `infra/osm-data/` (gitignored,
+  copied from RideVela's). `backend/.env` uses `http://osrm:5000` /
+  `http://nominatim:8080`. Since 2026-12-08: RideVela's OSRM/Nominatim are
+  bound to 127.0.0.1 and FAIRSVIA's container cannot reach them. Google geo
+  (`GOOGLE_MAPS_API_KEY`) is primary, but on 2026-12-08 Google answered
+  REQUEST_DENIED ("disabled the use of APIs from this API project"), so the
+  OSM pair is what actually routes until the owner fixes the Google project.
+- x86 + ARM servers: see `docs/multi-arch.md` (multi-arch PostGIS image,
+  `infra/docker-compose.arm64-test.yml`, CI `images` job).
 - App IDs: rider `in.novarobotics.fairsvia.rider`, driver
   `in.novarobotics.fairsvia.driver` (Android + iOS), admin (Android)
   `in.novarobotics.fairsvia.admin`. Deep-link schemes `fairsviaapp-rider://` and
@@ -106,7 +115,11 @@ override default behavior. Established by the project owner (Sai Kishore).
   the box's address is DHCP and has changed (was `192.168.1.48`, now
   `192.168.1.69`). Resolve it with `hostname -I` rather than hardcoding;
   `make build-web` and the visual-check tools now do this themselves.
-- Android SDK: `/home/nova-robotics/Android/Sdk`; JDK 17 at `/home/nova-robotics/jdks`.
+- Android SDK: `/home/nova-robotics/tools/mobile-sdk/Android/Sdk`; JDK 17 at
+  `/home/nova-robotics/tools/mobile-sdk/jdks` (moved there; the old
+  `~/flutter`, `~/Android`, `~/jdks` paths are gone).
+- Play Store release: `docs/play-store-release.md` (upload key outside the repo,
+  `tools/release/build-android.sh`). Push notifications: `docs/push-notifications.md`.
 - Headless emulator AVD: `pixel_uber` (android-35 google_apis x86_64, KVM).
 - Web serve: `tools/webserve.py PORT dir` (admin 9190, rider 9191, driver 9192).
 - Monitoring: `infra/monitoring/` — Grafana :3001, Prometheus :9099,

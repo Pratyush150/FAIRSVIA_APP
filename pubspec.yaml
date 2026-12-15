@@ -11,6 +11,7 @@ workspace:
   - packages/shared_models
   - packages/design_system
   - packages/core
+  - packages/push_notifications
   - apps/rider_app
   - apps/driver_app
   - apps/admin_app

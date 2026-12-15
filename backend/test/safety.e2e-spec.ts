@@ -189,7 +189,7 @@ describe('Safety / SOS (e2e)', () => {
     await prisma.user.update({ where: { id: admin.id }, data: { role: 'admin' } });
     const adminAuth = (await login(await prisma.user
       .findUniqueOrThrow({ where: { id: admin.id } })
-      .then((u) => u.phone))).auth;
+      .then((u) => u.phone!))).auth;
 
     await request(server).get('/api/v1/admin/safety').set(rider.auth).expect(403);
     const list = await request(server).get('/api/v1/admin/safety').set(adminAuth).expect(200);

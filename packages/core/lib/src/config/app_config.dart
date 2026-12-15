@@ -25,6 +25,17 @@ class AppConfig {
   static const bool allowServerOverride =
       bool.fromEnvironment('ALLOW_SERVER_OVERRIDE');
 
+  /// How people sign in: `email` (a code by email, the default) or `phone`
+  /// (a code by SMS, for when an SMS provider is live). Build-time switch:
+  /// `--dart-define=LOGIN_METHOD=phone`.
+  static const String loginMethod = String.fromEnvironment(
+    'LOGIN_METHOD',
+    defaultValue: 'email',
+  );
+
+  /// True when the sign-in screen asks for an email address.
+  static bool get emailSignIn => loginMethod != 'phone';
+
   /// Storage key for that override.
   static const String serverOverrideKey = 'pilot.server_override';
 

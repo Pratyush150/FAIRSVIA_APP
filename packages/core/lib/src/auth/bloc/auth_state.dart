@@ -14,6 +14,9 @@ class AuthState extends Equatable {
 
   final AuthStatus status;
   final AppUser? user;
+
+  /// Where the sign-in code went: the email address or phone number the
+  /// person entered (named `phone` from before email sign-in).
   final String? phone;
 
   /// Dev-only OTP echoed by the backend, shown as a hint on the OTP screen.

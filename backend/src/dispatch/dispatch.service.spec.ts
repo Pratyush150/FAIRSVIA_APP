@@ -416,6 +416,45 @@ describe('DispatchService', () => {
     expect(internals.offerTo.mock.calls.map((c) => c[0])).toEqual(['driver-B']);
   });
 
+  it('sweep never offers to a driver kept apart from the rider by a block', async () => {
+    const { svc, redis, prisma } = make();
+    redis.client.get.mockImplementation(async (k: string) =>
+      k.endsWith(':status') ? 'online' : null,
+    );
+    prisma.trip.findUnique.mockResolvedValue({ status: 'matching' });
+    const internals = svc as unknown as {
+      nearestDrivers: jest.Mock;
+      rankByRoadEta: jest.Mock;
+      offerTo: jest.Mock;
+      sweep: (
+        t: unknown,
+        f: Set<string>,
+        r: unknown,
+        d: number,
+        max: number,
+        apart: Set<string>,
+      ) => Promise<string>;
+    };
+    internals.nearestDrivers = jest.fn().mockResolvedValue(['driver-A', 'driver-B']);
+    internals.rankByRoadEta = jest.fn(async (_t: unknown, c: string[]) => c);
+    internals.offerTo = jest.fn().mockResolvedValue(false);
+
+    const trip = { id: 'trip-1', tier: 'economy', pickupLat: 25.7, pickupLng: -80.2 };
+    // Even as a favourite, a blocked driver is skipped.
+    await internals.sweep(
+      trip,
+      new Set(['driver-A']),
+      { name: 'R', rating: 5 },
+      Date.now() + 60000,
+      9,
+      new Set(['driver-A']),
+    );
+
+    const offered = internals.offerTo.mock.calls.map((c) => c[0]);
+    expect(offered).not.toContain('driver-A');
+    expect(offered).toContain('driver-B');
+  });
+
   it('rankByRoadEta caches each candidate route for the offer card', async () => {
     const { svc, geo, redis } = make();
     redis.client.hmget.mockResolvedValue(['25.7', '-80.2']);

@@ -108,6 +108,10 @@ export interface PaymentProvider {
   /** Create a Customer for a rider; returns the provider customer ref. */
   createCustomer(params: CustomerParams): Promise<string>;
 
+  /** Delete a rider's Customer and the cards saved on it (account deletion).
+   *  Resolves when the customer is gone, including when it was already gone. */
+  deleteCustomer(customerRef: string): Promise<void>;
+
   /** Create a SetupIntent (+ ephemeral key) so the client can save a card. */
   createSetupIntent(customerRef: string): Promise<SetupIntentResult>;
 

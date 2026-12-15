@@ -76,9 +76,11 @@ migrate: ## Create/apply a Prisma migration (NAME=your_migration)
 	docker exec fairsvia_backend npx prisma migrate dev --name $(NAME)
 
 BACKUP_DIR ?= /var/backups/fairsvia
+# Same multi-arch PostGIS image as infra/docker-compose*.yml.
+PG_IMAGE ?= imresamu/postgis:16-3.4.3-bullseye@sha256:f899cddec7d0c6b3ddd05dea8e9fbe6d5e4a9d479d6ff7bf5658aef9d444f939
 DB_PG = docker run --rm --network fairsvia_default -e PGHOST=postgres -e PGUSER=fairsvia \
 	-e PGPASSWORD=$${PGPASSWORD:-fairsvia} -e PGDATABASE=fairsvia \
-	-v $(CURDIR)/infra/backup:/scripts:ro -v $(BACKUP_DIR):/backups postgis/postgis:16-3.4
+	-v $(CURDIR)/infra/backup:/scripts:ro -v $(BACKUP_DIR):/backups $(PG_IMAGE)
 
 backup-db: ## One verified Postgres backup of the dev DB into BACKUP_DIR (see infra/backup/README.md)
 	$(DB_PG) /scripts/pg-backup.sh

@@ -105,3 +105,30 @@ export async function onboardDriver(token, tier = 'economy') {
     },
   });
 }
+
+/**
+ * Save Stripe's test card (pm_card_visa) for a rider, the way the rider app's
+ * PaymentSheet does: ask the backend for a SetupIntent, confirm it with the
+ * card, then have the backend sync the saved card. Only for runs against a
+ * backend on real Stripe TEST keys; needs STRIPE_SECRET_KEY (sk_test_) in the
+ * environment because the confirm step is the one the phone normally does.
+ */
+export async function saveStripeTestCard(token) {
+  const sk = process.env.STRIPE_SECRET_KEY ?? '';
+  if (!sk.startsWith('sk_test_')) throw new Error('saveStripeTestCard needs STRIPE_SECRET_KEY=sk_test_…');
+  const setup = await api('/payments/setup-intent', { method: 'POST', token });
+  const setupIntentId = setup.setupIntentClientSecret.split('_secret_')[0];
+  const res = await fetch(`https://api.stripe.com/v1/setup_intents/${setupIntentId}/confirm`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${sk}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ payment_method: 'pm_card_visa' }),
+  });
+  const body = await res.json();
+  if (!res.ok || body.status !== 'succeeded') {
+    throw new Error(`setup intent confirm failed: ${JSON.stringify(body.error ?? body.status)}`);
+  }
+  return api('/payments/methods/sync', { method: 'POST', token });
+}

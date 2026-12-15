@@ -27,10 +27,13 @@ import '../trip/payments_remote_data_source.dart';
 import '../trip/ratings_remote_data_source.dart';
 import '../account/favorites_remote_data_source.dart';
 import '../account/inbox_remote_data_source.dart';
+import '../push/push_devices_remote_data_source.dart';
+import '../push/push_registrar.dart';
 import '../account/support_remote_data_source.dart';
 import '../account/users_remote_data_source.dart';
 import '../chat/chat_remote_data_source.dart';
 import '../content/content_remote_data_source.dart';
+import '../safety/blocks_remote_data_source.dart';
 import '../safety/safety_remote_data_source.dart';
 
 /// Shared service locator.
@@ -129,6 +132,10 @@ Future<void> configureCoreDependencies({AppConfig? config}) async {
     ..registerSingleton<ChatRemoteDataSource>(
       ChatRemoteDataSource(sl<DioClient>().authenticatedDio),
     )
+    // Blocked people (list / unblock; blocking is from a trip's chat).
+    ..registerSingleton<BlocksRemoteDataSource>(
+      BlocksRemoteDataSource(sl<DioClient>().authenticatedDio),
+    )
     // Safety toolkit (SOS).
     ..registerSingleton<SafetyRemoteDataSource>(
       SafetyRemoteDataSource(sl<DioClient>().authenticatedDio),
@@ -136,7 +143,21 @@ Future<void> configureCoreDependencies({AppConfig? config}) async {
     // Admin-managed content (promo cards under the ride).
     ..registerSingleton<ContentRemoteDataSource>(
       ContentRemoteDataSource(sl<DioClient>().authenticatedDio),
+    )
+    ..registerSingleton<PushDevicesRemoteDataSource>(
+      PushDevicesRemoteDataSource(sl<DioClient>().authenticatedDio),
     );
+}
+
+/// Turn on push notifications with [source] (the rider and driver apps pass a
+/// Firebase-backed one when the build has Firebase settings). Call after
+/// [configureCoreDependencies]; then [PushRegistrar.attach] the app's
+/// [AuthBloc]. Without this call the app simply has no push.
+PushRegistrar enablePush(PushTokenSource source) {
+  final registrar = PushRegistrar(source, sl<PushDevicesRemoteDataSource>());
+  sl.registerSingleton<PushRegistrar>(registrar);
+  sl<AuthRepository>().addSignOutHook(registrar.onSigningOut);
+  return registrar;
 }
 
 /// The server address a pilot tester saved on the sign-in screen, if this

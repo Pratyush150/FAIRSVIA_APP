@@ -162,6 +162,7 @@ export class AdminService {
         ? {
             OR: [
               { phone: { contains: q } },
+              { email: { contains: q, mode: 'insensitive' } },
               { fullName: { contains: q, mode: 'insensitive' } },
             ],
           }
@@ -172,6 +173,7 @@ export class AdminService {
     return users.map((u) => ({
       id: u.id,
       phone: u.phone,
+      email: u.email,
       name: u.fullName,
       role: u.role,
       ratingAvg: Number(u.ratingAvg),

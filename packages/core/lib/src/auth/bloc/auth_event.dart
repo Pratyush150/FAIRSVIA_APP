@@ -12,7 +12,7 @@ class AuthStarted extends AuthEvent {
   const AuthStarted();
 }
 
-/// User submitted their phone number; request an OTP.
+/// User submitted their email address (or phone number); request a code.
 class AuthOtpRequested extends AuthEvent {
   const AuthOtpRequested(this.phone);
   final String phone;

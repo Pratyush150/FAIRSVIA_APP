@@ -66,6 +66,10 @@ export class MockPaymentProvider implements PaymentProvider {
     return id;
   }
 
+  async deleteCustomer(customerRef: string): Promise<void> {
+    this.logger.log(`deleteCustomer ${customerRef}`);
+  }
+
   async createSetupIntent(customerRef: string): Promise<SetupIntentResult> {
     const id = `mock_seti_${randomUUID()}`;
     return {

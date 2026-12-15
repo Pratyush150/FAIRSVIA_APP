@@ -13,6 +13,8 @@ dependencies:
     sdk: flutter
   core:
     path: ../../packages/core
+  push_notifications:
+    path: ../../packages/push_notifications
   design_system:
     path: ../../packages/design_system
   shared_models:

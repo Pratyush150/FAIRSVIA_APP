@@ -124,6 +124,8 @@ abstract final class PhosphorIconsRegular {
   static const IconData warningCircle = IconData(0xe4e2, fontFamily: _regularFamily, fontPackage: 'design_system');
   static const IconData wrench = IconData(0xe5d4, fontFamily: _regularFamily, fontPackage: 'design_system');
   static const IconData x = IconData(0xe4f6, fontFamily: _regularFamily, fontPackage: 'design_system');
+  static const IconData prohibit = IconData(0xe3de, fontFamily: _regularFamily, fontPackage: 'design_system');
+  static const IconData dotsThreeVertical = IconData(0xe208, fontFamily: _regularFamily, fontPackage: 'design_system');
 
   /// Phosphor's own motorcycle — the bike-taxi glyph (a rider/helmet cue was
   /// tried and turns to a blob at 20-24 px).

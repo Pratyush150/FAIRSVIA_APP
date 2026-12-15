@@ -1,9 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BlocksService } from '../blocks/blocks.service';
 import { PrismaService } from '../common/prisma/prisma.service';
 
 @Injectable()
 export class FavoritesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly blocks?: BlocksService,
+  ) {}
 
   /** Add a driver to the rider's favourites (idempotent). The target must be
    *  an existing driver — a random/unknown id is a 404, not a dangling row. */
@@ -14,6 +18,9 @@ export class FavoritesService {
     });
     if (!target || !target.driverProfile) {
       throw new NotFoundException('Driver not found');
+    }
+    if (await this.blocks?.isBlockedEitherWay(riderId, driverId)) {
+      throw new ConflictException("You can't add this driver to your favourites.");
     }
     await this.prisma.favoriteDriver.upsert({
       where: { riderId_driverId: { riderId, driverId } },

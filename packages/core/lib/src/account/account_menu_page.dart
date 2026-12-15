@@ -8,6 +8,8 @@ import '../di/injector.dart';
 import '../driver/driver_remote_data_source.dart';
 import '../trip/payments_remote_data_source.dart';
 import '../trip/places_remote_data_source.dart';
+import '../safety/blocked_people_page.dart';
+import '../safety/blocks_remote_data_source.dart';
 import '../safety/emergency_contacts_page.dart';
 import '../safety/safety_remote_data_source.dart';
 import '../trip/trip_remote_data_source.dart';
@@ -279,6 +281,13 @@ class _AccountMenuPageState extends State<AccountMenuPage> {
               title: 'Emergency contacts',
               onTap: () => _open(
                 EmergencyContactsPage(safety: sl<SafetyRemoteDataSource>()),
+              ),
+            ),
+            _Item(
+              icon: PhosphorIconsRegular.prohibit,
+              title: 'Blocked people',
+              onTap: () => _open(
+                BlockedPeoplePage(blocks: sl<BlocksRemoteDataSource>()),
               ),
             ),
             _Item(

@@ -13,6 +13,8 @@ void main() {
   late MockAuthBloc bloc;
   final previousMarket = Market.current;
 
+  setUpAll(() => registerFallbackValue(const AuthStarted()));
+
   setUp(() {
     Market.current = Market.india;
     bloc = MockAuthBloc();
@@ -34,7 +36,9 @@ void main() {
     testWidgets('shows the market prefix chip and a local-format hint', (
       tester,
     ) async {
-      await tester.pumpWidget(host(const PhoneEntryPage(), unauth));
+      await tester.pumpWidget(
+        host(const PhoneEntryPage(emailOverride: false), unauth),
+      );
 
       expect(
         find.descendant(
@@ -55,7 +59,9 @@ void main() {
 
     testWidgets('prefix follows the build market', (tester) async {
       Market.current = Market.uzbekistan;
-      await tester.pumpWidget(host(const PhoneEntryPage(), unauth));
+      await tester.pumpWidget(
+        host(const PhoneEntryPage(emailOverride: false), unauth),
+      );
       expect(find.text('UZ +998'), findsOneWidget);
       final field = tester.widget<TextField>(
         find.byKey(const Key('phone-field')),
@@ -64,7 +70,9 @@ void main() {
     });
 
     testWidgets('submits the typed local number as E.164', (tester) async {
-      await tester.pumpWidget(host(const PhoneEntryPage(), unauth));
+      await tester.pumpWidget(
+        host(const PhoneEntryPage(emailOverride: false), unauth),
+      );
       await tester.enterText(
         find.byKey(const Key('phone-field')),
         '98765 43210',
@@ -92,6 +100,83 @@ void main() {
     });
   });
 
+  group('PhoneEntryPage (email sign-in, the default)', () {
+    const unauth = AuthState(status: AuthStatus.unauthenticated);
+
+    testWidgets('asks for an email address by default', (tester) async {
+      await tester.pumpWidget(host(const PhoneEntryPage(), unauth));
+      expect(find.byKey(const Key('email-field')), findsOneWidget);
+      expect(find.byKey(const Key('phone-field')), findsNothing);
+      expect(find.byKey(const Key('dial-code-chip')), findsNothing);
+      expect(find.text('Email address'), findsOneWidget);
+      expect(
+        find.text("Enter your email and we'll send you a code to sign in."),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Continue stays off until the address is valid', (
+      tester,
+    ) async {
+      await tester.pumpWidget(host(const PhoneEntryPage(), unauth));
+      await tester.enterText(
+        find.byKey(const Key('email-field')),
+        'not-an-email',
+      );
+      await tester.pump();
+      expect(
+        find.textContaining('Enter a valid email address'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      verifyNever(() => bloc.add(any()));
+    });
+
+    testWidgets('submits the address trimmed and lowercased', (tester) async {
+      await tester.pumpWidget(host(const PhoneEntryPage(), unauth));
+      await tester.enterText(
+        find.byKey(const Key('email-field')),
+        '  Rider@Example.COM ',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      verify(
+        () => bloc.add(const AuthOtpRequested('rider@example.com')),
+      ).called(1);
+    });
+
+    test('isValidEmail', () {
+      expect(isValidEmail('a@b.co'), isTrue);
+      expect(isValidEmail(' a.b+c@mail.example.in '), isTrue);
+      expect(isValidEmail('a@b'), isFalse);
+      expect(isValidEmail('a b@c.com'), isFalse);
+      expect(isValidEmail(''), isFalse);
+    });
+  });
+
+  group('OtpPage (email)', () {
+    testWidgets('names the address and points at the spam folder', (
+      tester,
+    ) async {
+      const sent = AuthState(
+        status: AuthStatus.codeSent,
+        phone: 'rider@example.com',
+      );
+      await tester.pumpWidget(host(const OtpPage(), sent));
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is RichText &&
+              w.text.toPlainText().contains('rider@example.com') &&
+              w.text.toPlainText().contains('spam folder'),
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('OtpPage', () {
     const sent = AuthState(
       status: AuthStatus.codeSent,
@@ -116,8 +201,10 @@ void main() {
     ) async {
       await tester.pumpWidget(host(const OtpPage(), sent, dark: true));
       final rich = tester.widget<RichText>(
-        find.byWidgetPredicate((w) =>
-            w is RichText && w.text.toPlainText().contains('+919876543210')),
+        find.byWidgetPredicate(
+          (w) =>
+              w is RichText && w.text.toPlainText().contains('+919876543210'),
+        ),
       );
       TextSpan? number;
       rich.text.visitChildren((span) {
