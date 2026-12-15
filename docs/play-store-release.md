@@ -92,6 +92,19 @@ below refuses to make a store build.
 - [ ] Foreground service declaration (driver app, `location` type): short
       video of going online, sending the app to the background, and the
       ongoing notification staying while the rider's map keeps updating.
+- [ ] User-generated content (rider-driver trip chat): Play requires a way to
+      report and to block. Both apps have them in the chat's ⋮ menu: "Report
+      chat" files a `safety` support ticket with the trip's messages (review
+      these in the admin console), and "Block" stops the two being matched
+      again and removes a favourite. Account -> Blocked people lists and
+      unblocks. Someone has to read those tickets: that is the moderation
+      Play expects.
+- [ ] Build checks done on 2026-12-15 release APKs (both apps): targetSdk 36;
+      no `AD_ID`, `READ_CONTACTS` or `ACCESS_BACKGROUND_LOCATION`;
+      `usesCleartextTraffic=false` with an https API; every 64-bit `.so`
+      16 KB-aligned (zip and ELF LOAD); no edge-to-edge opt-out. Seen on an
+      Android 15 emulator (which already enforces edge-to-edge at targetSdk
+      35+), not on an Android 16 device.
 - [ ] Upload the `.aab` files to **Internal testing** first, install from Play,
       check, then promote.
 
