@@ -1,6 +1,7 @@
 # FAIRSVIA Privacy Policy
 
-> **DRAFT: needs counsel review before publishing.** Rewritten 2026-12-15 for
+> **DRAFT, published 2026-12-24 at /api/v1/public/{privacy,terms} for the Play
+> upload (owner's call); still needs counsel review.** Rewritten 2026-12-15 for
 > the United States launch from what the FAIRSVIA apps and backend actually
 > collect and send (checked against the code and data model, not a template).
 > Not legal advice. Before publishing:

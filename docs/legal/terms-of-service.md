@@ -1,6 +1,7 @@
 # FAIRSVIA Terms of Service
 
-> **DRAFT: needs counsel review before publishing.** Written 2026-12-15 for the
+> **DRAFT, published 2026-12-24 at /api/v1/public/{privacy,terms} for the Play
+> upload (owner's call); still needs counsel review.** Written 2026-12-15 for the
 > United States launch, from how the FAIRSVIA apps and backend actually work
 > (fares, fees, cancellation and payouts checked in the code). Not legal advice.
 > Counsel should decide in particular: driver classification and any state

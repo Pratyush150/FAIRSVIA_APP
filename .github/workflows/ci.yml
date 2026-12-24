@@ -61,6 +61,8 @@ jobs:
       - run: npx prisma generate
       - name: Apply migrations
         run: npx prisma migrate deploy
+      - name: Legal pages match docs/legal
+        run: node ../tools/legal/build-legal-pages.mjs --check
       - name: Type-check / build
         run: npm run build
       - name: Unit tests

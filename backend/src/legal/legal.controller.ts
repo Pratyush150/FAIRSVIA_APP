@@ -2,6 +2,7 @@ import { Controller, Get, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { DELETE_PAGE_CSP, deleteAccountPageHtml } from './delete-account-page';
+import { LEGAL_PAGE_CSP, LegalDoc, legalPageHtml } from './legal-page';
 
 /** Public pages the stores require outside the app. No login. */
 @Controller('public')
@@ -26,5 +27,25 @@ export class LegalController {
         privacyUrl: process.env.PRIVACY_URL,
       }),
     );
+  }
+
+  /** Privacy policy (Play listing + in-app link): GET /api/v1/public/privacy */
+  @Get('privacy')
+  privacy(@Res() res: Response): void {
+    this.sendLegal(res, 'privacy');
+  }
+
+  /** Terms of service: GET /api/v1/public/terms */
+  @Get('terms')
+  terms(@Res() res: Response): void {
+    this.sendLegal(res, 'terms');
+  }
+
+  private sendLegal(res: Response, doc: LegalDoc): void {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Content-Security-Policy', LEGAL_PAGE_CSP);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200).send(legalPageHtml(doc));
   }
 }
