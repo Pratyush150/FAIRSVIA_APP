@@ -17,6 +17,15 @@ describe('public legal pages', () => {
     for (const s of ['Email address', 'Stripe', 'location', 'delete']) expect(html).toContain(s);
   });
 
+  it('contact address survives Cloudflare Email Obfuscation (no script on these pages)', () => {
+    for (const doc of ['privacy', 'terms'] as const) {
+      const html = legalPageHtml(doc);
+      const bare = html.replace(/<!--email_off-->[^<]*<!--\/email_off-->/g, '');
+      expect(html).toContain('<!--email_off-->support@ridevela.com<!--/email_off-->');
+      expect(bare).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.-]+/);
+    }
+  });
+
   it('generated file matches docs/legal (run tools/legal/build-legal-pages.mjs)', () => {
     // Same content check as `build-legal-pages.mjs --check`, when docs/ is present.
     const md = join(__dirname, '../../../docs/legal/privacy-policy.md');

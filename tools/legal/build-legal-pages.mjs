@@ -25,7 +25,10 @@ const inline = (s) =>
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<em>$2</em>')
-    .replace(/(^|[\s(])-&gt;(?=\s)/g, '$1&rarr;');
+    .replace(/(^|[\s(])-&gt;(?=\s)/g, '$1&rarr;')
+    // Cloudflare's Email Obfuscation would swap addresses for a script-decoded
+    // link; the page's CSP allows no script, so readers saw "[email protected]".
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, (m) => `<!--email_off-->${m}<!--/email_off-->`);
 
 export function mdToHtml(md) {
   const lines = md.replace(/\r/g, '').split('\n');
