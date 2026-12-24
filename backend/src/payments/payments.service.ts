@@ -26,7 +26,7 @@ import { OpsFlagsService } from '../ops/ops-flags.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
   StripeEvent,
-  verifyStripeSignature,
+  verifyStripeSignatureAny,
   WebhookVerificationError,
 } from './stripe-webhook.util';
 import {
@@ -1014,7 +1014,7 @@ export class PaymentsService {
     let lastError: WebhookVerificationError | undefined;
     for (const secret of secrets) {
       try {
-        event = verifyStripeSignature(rawBody, signature, secret);
+        event = verifyStripeSignatureAny(rawBody, signature, secret);
         break;
       } catch (e) {
         if (!(e instanceof WebhookVerificationError)) throw e;
