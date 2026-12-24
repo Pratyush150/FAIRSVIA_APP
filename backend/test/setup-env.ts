@@ -25,3 +25,13 @@ process.env.EMERGENCY_NUMBERS = 'Police:102,Ambulance:103,Fire:101';
 // The one demo number public-edge.e2e expects to be allowed a login code
 // over the public edge.
 process.env.OTP_PUBLIC_ECHO_PHONES = '+15550000001';
+
+// Geo exactly as CI has it: no Google key, no OSRM/Nominatim, so routes are
+// the built-in straight-line estimate. Suites book rides at made-up spots far
+// out at sea (each suite its own dispatch cell); on a box with the real OSRM
+// up, the out-of-map guard rightly refuses those with 422, and with the dev
+// key set each estimate was a billed Google Routes call. The guard itself is
+// covered by src/geo/osm-geo.provider.spec.ts.
+process.env.GOOGLE_MAPS_API_KEY = '';
+process.env.OSRM_BASE_URL = '';
+process.env.NOMINATIM_BASE_URL = '';
