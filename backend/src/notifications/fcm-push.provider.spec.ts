@@ -95,6 +95,27 @@ describe('FcmPushProvider.send', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3); // token reused
   });
 
+  it('sets android.ttl when the message has ttlSec (an offer that expires)', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'tok', expires_in: 3600 }),
+      })
+      .mockResolvedValue({ ok: true, text: async () => '' });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const provider = new FcmPushProvider(account);
+    await provider.send(
+      { token: 'a', platform: 'android' },
+      { title: 'New ride request', body: 'x', ttlSec: 15 },
+    );
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(body.message.android.ttl).toBe('15s');
+    expect(body.message.android.priority).toBe('high');
+    expect(body.message.ttlSec).toBeUndefined();
+  });
+
   it('throws when FCM rejects the message', async () => {
     global.fetch = jest
       .fn()

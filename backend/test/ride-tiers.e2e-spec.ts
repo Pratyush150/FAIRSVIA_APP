@@ -6,6 +6,7 @@ import { PrismaService } from '../src/common/prisma/prisma.service';
 import { RedisKeys } from '../src/common/redis/redis.keys';
 import { RedisService } from '../src/common/redis/redis.service';
 import { RealtimeService } from '../src/realtime/realtime.service';
+import { NotificationsService } from '../src/notifications/notifications.service';
 
 /**
  * Auto-rickshaw and bike-taxi ride types (Pune pilot): a driver can register
@@ -18,6 +19,7 @@ describe('Auto and bike ride types (e2e)', () => {
   let prisma: PrismaService;
   let redis: RedisService;
   let emit: jest.SpyInstance;
+  let push: jest.SpyInstance;
   const userIds: string[] = [];
 
   const login = async () => {
@@ -48,6 +50,7 @@ describe('Auto and bike ride types (e2e)', () => {
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);
     emit = jest.spyOn(app.get(RealtimeService), 'emitToUser');
+    push = jest.spyOn(app.get(NotificationsService), 'push');
   });
 
   // Only rows this suite created. app.close() drains in-flight BullMQ jobs.
@@ -120,6 +123,7 @@ describe('Auto and bike ride types (e2e)', () => {
       const rider = await login();
       riderAuth = rider.auth;
       emit.mockClear();
+      push.mockClear();
 
       const created = await request(server)
         .post('/api/v1/trips')
@@ -143,6 +147,15 @@ describe('Auto and bike ride types (e2e)', () => {
         await new Promise((r) => setTimeout(r, 100));
       }
       expect(offeredTo()).toEqual([parked[tier]]);
+      // And a short-lived push, so a driver with the app in the background
+      // hears about it.
+      expect(push).toHaveBeenCalledWith(
+        parked[tier],
+        expect.objectContaining({
+          data: { kind: 'offer', tripId },
+          ttlSec: expect.any(Number),
+        }),
+      );
     } finally {
       // Release the dispatch loop and clear the parked drivers.
       if (tripId && riderAuth) {

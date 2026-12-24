@@ -15,6 +15,7 @@ import { RedisKeys } from '../common/redis/redis.keys';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SupportService } from '../support/support.service';
 import { BlocksService } from '../blocks/blocks.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CHAT_REPORT_REASONS } from './dto/report-chat.dto';
 
 const REASON_LABEL: Record<(typeof CHAT_REPORT_REASONS)[number], string> = {
@@ -62,6 +63,7 @@ export class ChatService {
     private readonly realtime: RealtimeService,
     @Optional() private readonly support?: SupportService,
     @Optional() private readonly blocks?: BlocksService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   async postMessage(
@@ -96,6 +98,20 @@ export class ChatService {
     // Deliver to both parties (the sender's echo confirms delivery).
     this.realtime.emitToUser(trip.riderId, 'trip:message', msg);
     if (trip.driverId) this.realtime.emitToUser(trip.driverId, 'trip:message', msg);
+
+    // And a push to the other person: a driver navigating in a maps app, or a
+    // rider with the phone in a pocket, otherwise never sees "I'm by the blue
+    // door" until they open the app. The apps show nothing for a push while
+    // they are open, so this does not double up with the socket message.
+    const fromRider = senderId === trip.riderId;
+    const recipient = fromRider ? trip.driverId : trip.riderId;
+    if (recipient && this.notifications) {
+      void this.notifications.push(recipient, {
+        title: fromRider ? 'Message from your rider' : 'Message from your driver',
+        body: clean.length > 120 ? `${clean.slice(0, 119)}…` : clean,
+        data: { kind: 'chat', tripId },
+      });
+    }
 
     return msg;
   }

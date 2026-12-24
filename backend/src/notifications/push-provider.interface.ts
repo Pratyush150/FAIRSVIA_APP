@@ -4,6 +4,10 @@ export interface PushMessage {
   title: string;
   body: string;
   data?: Record<string, string>;
+  /** Drop the push if it can't be delivered within this many seconds (FCM
+   *  `android.ttl`). For messages that are wrong once late, like a ride offer
+   *  that expires in 15 s. Unset: FCM's default (up to 4 weeks). */
+  ttlSec?: number;
 }
 
 export interface PushTarget {

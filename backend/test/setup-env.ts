@@ -35,3 +35,7 @@ process.env.OTP_PUBLIC_ECHO_PHONES = '+15550000001';
 process.env.GOOGLE_MAPS_API_KEY = '';
 process.env.OSRM_BASE_URL = '';
 process.env.NOMINATIM_BASE_URL = '';
+
+// Push as CI has it: the mock provider. The dev container carries a real FCM
+// service account, and a suite user with a device token would get real pushes.
+process.env.FCM_SERVICE_ACCOUNT_JSON = '';

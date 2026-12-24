@@ -47,6 +47,33 @@ describe('ChatService', () => {
     service = new ChatService(prisma as never, redis as never, realtime as never);
   });
 
+  it('pushes the line to the other person only, without an inbox entry', async () => {
+    const notifications = { push: jest.fn().mockResolvedValue(undefined), notify: jest.fn() };
+    const withPush = new ChatService(
+      prisma as never,
+      redis as never,
+      realtime as never,
+      undefined,
+      undefined,
+      notifications as never,
+    );
+    await withPush.postMessage('rider-1', 't1', 'I am by the blue door');
+    expect(notifications.push).toHaveBeenCalledTimes(1);
+    expect(notifications.push).toHaveBeenCalledWith('driver-1', {
+      title: 'Message from your rider',
+      body: 'I am by the blue door',
+      data: { kind: 'chat', tripId: 't1' },
+    });
+    expect(notifications.notify).not.toHaveBeenCalled();
+
+    notifications.push.mockClear();
+    await withPush.postMessage('driver-1', 't1', 'x'.repeat(300));
+    const [to, msg] = notifications.push.mock.calls[0];
+    expect(to).toBe('rider-1');
+    expect(msg.title).toBe('Message from your driver');
+    expect(msg.body).toHaveLength(120);
+  });
+
   it('posts a message to both parties while the trip is active', async () => {
     const msg = await service.postMessage('rider-1', 't1', ' hi ');
     expect(msg.text).toBe('hi');

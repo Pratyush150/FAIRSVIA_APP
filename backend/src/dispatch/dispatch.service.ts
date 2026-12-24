@@ -681,6 +681,17 @@ export class DispatchService {
         approachEtaS,
         approachSource,
       });
+      // The socket reaches the app even in the background (the online
+      // location service keeps it alive), but shows nothing there: a driver
+      // in a maps app, or with the screen off, let every offer expire. The
+      // push brings them back; the app shows the live offer on resume. It
+      // expires with the offer, and the app shows nothing for it when open.
+      void this.notifications.push(driverId, {
+        title: 'New ride request',
+        body: 'Open the app to see it and accept. It expires in a few seconds.',
+        data: { kind: 'offer', tripId: trip.id },
+        ttlSec: OFFER_TTL_MS / 1000,
+      });
 
       const verdict = await this.awaitResponse(trip.id, driverId);
       await this.redis.client.del(RedisKeys.dispatchOffer(trip.id));

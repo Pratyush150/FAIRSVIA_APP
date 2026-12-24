@@ -36,11 +36,12 @@ describe('DispatchService', () => {
     const surge = { releaseDemand: jest.fn().mockResolvedValue(undefined) };
     const sms = { sendOtp: jest.fn(), sendMessage: jest.fn().mockResolvedValue(undefined) };
     const metrics = { offerOutcome: jest.fn() };
+    const notifications = { push: jest.fn().mockResolvedValue(undefined), notifyTrip: jest.fn() };
     const svc = new DispatchService(
       prisma as never,
       redis as never,
       realtime as never,
-      {} as never,
+      notifications as never,
       {} as never,
       favorites as never,
       geo as never,
@@ -51,7 +52,7 @@ describe('DispatchService', () => {
       flagsAllOff as never,
       metrics as never,
     );
-    return { svc, redis, queue, favorites, metrics, realtime, prisma, drivers, surge, geo, sms };
+    return { svc, redis, queue, favorites, metrics, realtime, prisma, drivers, surge, geo, sms, notifications };
   }
 
   it('dispatchTrip enqueues a durable job keyed by tripId (de-dupe)', async () => {
@@ -197,7 +198,7 @@ describe('DispatchService', () => {
     // The offer card: road approach numbers from the ranking route when we
     // have them, straight-line otherwise, plus dropoff/duration/surge.
     it('trip:offer carries road approach ETA/distance from the cached ranking route, plus dropoff/durationS/surge', async () => {
-      const { svc, redis, realtime } = make();
+      const { svc, redis, realtime, notifications } = make();
       redis.client.set.mockResolvedValue('OK');
       const internals = svc as unknown as Internals;
       internals.awaitResponse = jest.fn().mockResolvedValue('timeout');
@@ -214,6 +215,14 @@ describe('DispatchService', () => {
         approachDistanceM: 1840,
         approachEtaS: 312,
         approachSource: 'road',
+      });
+      // A push too, for a driver with the app in the background; it expires
+      // with the offer.
+      expect(notifications.push).toHaveBeenCalledWith('driver-A', {
+        title: 'New ride request',
+        body: expect.any(String),
+        data: { kind: 'offer', tripId: 'trip-1' },
+        ttlSec: 15,
       });
     });
 

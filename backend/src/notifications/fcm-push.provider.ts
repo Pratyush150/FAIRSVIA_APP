@@ -72,6 +72,7 @@ export class FcmPushProvider implements PushProvider {
           ...(message.data ? { data: message.data } : {}),
           android: {
             priority: 'high',
+            ...(message.ttlSec != null ? { ttl: `${Math.max(0, Math.round(message.ttlSec))}s` } : {}),
             notification: { channel_id: ANDROID_CHANNEL_ID, sound: 'default' },
           },
         },
