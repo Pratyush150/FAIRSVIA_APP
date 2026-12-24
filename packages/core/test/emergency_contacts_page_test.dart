@@ -10,7 +10,10 @@ class _MockSafety extends Mock implements SafetyRemoteDataSource {}
 void main() {
   late _MockSafety safety;
 
-  setUp(() => safety = _MockSafety());
+  setUp(() {
+    safety = _MockSafety();
+    when(() => safety.textAlertsLive()).thenAnswer((_) async => true);
+  });
 
   Future<void> pump(WidgetTester tester) async {
     await tester.pumpWidget(MaterialApp(
@@ -19,6 +22,19 @@ void main() {
     ));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('promises a text only while text alerts are on', (tester) async {
+    when(() => safety.contacts()).thenAnswer((_) async => const []);
+    await pump(tester);
+    expect(find.textContaining('these people get a text'), findsOneWidget);
+
+    when(() => safety.textAlertsLive()).thenAnswer((_) async => false);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester);
+    expect(find.textContaining('these people get a text'), findsNothing);
+    expect(find.textContaining('Text alerts to these people are not switched on'),
+        findsOneWidget);
+  });
 
   testWidgets('adds a first contact from the empty state', (tester) async {
     when(() => safety.contacts()).thenAnswer((_) async => const []);

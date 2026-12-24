@@ -18,6 +18,38 @@ import {
  * saved payment methods exist; until then the mock provider is used.
  * Amounts are converted to the smallest currency unit (e.g. cents).
  */
+/**
+ * One Stripe account is shared by FAIRSVIA and RideVela (owner's decision,
+ * 2026-12-07). Every object this app creates is tagged `metadata[app]` and
+ * ride payments carry a "FAIRSVIA" description, so the two apps' payments,
+ * customers, refunds, payouts and connected accounts can be told apart in the
+ * dashboard and filtered in reports. Webhooks need no filter: events for the
+ * other app's objects match no row here and are no-ops.
+ */
+export const STRIPE_APP_TAG = 'fairsvia';
+const APP_LABEL = 'FAIRSVIA';
+
+/**
+ * A usable `statement_descriptor_suffix`, or undefined. Stripe's rules for
+ * card statements: Latin letters, digits and spaces with at least one letter,
+ * none of < > \ ' " *, and the bank line (shortened prefix + "* " + suffix)
+ * at most 22 characters, so the suffix itself is capped at 20 here; Stripe
+ * still truncates against the real prefix. An invalid value is dropped with a
+ * warning rather than failing every charge.
+ */
+export function statementDescriptorSuffix(raw: string | undefined, logger?: Logger): string | undefined {
+  const v = (raw ?? '').trim().toUpperCase();
+  if (!v) return undefined;
+  if (v.length > 20 || !/[A-Z]/.test(v) || !/^[A-Z0-9 .,&-]+$/.test(v)) {
+    logger?.warn(
+      `STRIPE_STATEMENT_DESCRIPTOR_SUFFIX "${v}" is not a valid card-statement suffix ` +
+        '(Latin letters/digits, at least one letter, at most 20 characters); not sent',
+    );
+    return undefined;
+  }
+  return v;
+}
+
 export class StripePaymentProvider implements PaymentProvider {
   readonly needsSavedCard: boolean = true;
   private readonly logger = new Logger('StripePayments');
@@ -27,13 +59,17 @@ export class StripePaymentProvider implements PaymentProvider {
   // with the SDK when upgrading.
   private static readonly EPHEMERAL_KEY_API_VERSION = '2024-06-20';
 
+  private readonly descriptorSuffix: string | undefined;
+
   constructor(
     private readonly secretKey: string,
     // Defaults to the live Stripe host; overridable (STRIPE_API_BASE_URL) so the
     // integration path can be validated against a local mock endpoint.
     private readonly base = 'https://api.stripe.com/v1',
+    opts: { statementDescriptorSuffix?: string } = {},
   ) {
     this.logger.log(`Using Stripe payment provider (${this.base})`);
+    this.descriptorSuffix = statementDescriptorSuffix(opts.statementDescriptorSuffix, this.logger);
   }
 
   async authorize(params: AuthorizeParams): Promise<PaymentIntentResult> {
@@ -47,11 +83,17 @@ export class StripePaymentProvider implements PaymentProvider {
     };
     if (params.customerRef) body.customer = params.customerRef;
     if (params.methodRef) body.payment_method = params.methodRef;
-    if (params.description) body.description = params.description;
+    body.description = this.describe(params.description);
+    body['metadata[app]'] = STRIPE_APP_TAG;
+    if (this.descriptorSuffix) body.statement_descriptor_suffix = this.descriptorSuffix;
 
     const data = await this.post('/payment_intents', body, {
       idempotencyKey: params.idempotencyKey,
     });
+    // Only `requires_capture` is a real hold. A card that needs 3-D Secure
+    // comes back `requires_action` with NOTHING held — reporting that as
+    // authorized booked rides whose payment then failed at the end.
+    await this.expectStatus(data, ['requires_capture']);
     return { intentId: data.id as string, status: 'authorized' };
   }
 
@@ -79,10 +121,36 @@ export class StripePaymentProvider implements PaymentProvider {
     };
     if (params.customerRef) body.customer = params.customerRef;
     if (params.methodRef) body.payment_method = params.methodRef;
+    body.description = this.describe(params.description);
+    body['metadata[app]'] = STRIPE_APP_TAG;
+    if (this.descriptorSuffix) body.statement_descriptor_suffix = this.descriptorSuffix;
     const data = await this.post('/payment_intents', body, {
       idempotencyKey: params.idempotencyKey,
     });
+    // `processing` settles through the payment_intent.* webhooks; anything
+    // else (requires_action, requires_payment_method) collected nothing — a
+    // tip or fee must not be recorded as paid.
+    await this.expectStatus(data, ['succeeded', 'processing']);
     return { intentId: data.id as string, status: 'captured' };
+  }
+
+  /**
+   * Treat an intent Stripe did not complete like a decline: cancel it (so no
+   * half-finished intent lingers or completes later behind our back) and
+   * throw ProviderRejectedException, which every caller already handles as a
+   * refused card. Our off-session flow can't run a 3-D Secure challenge.
+   */
+  private async expectStatus(data: { id?: string; status?: string }, ok: string[]): Promise<void> {
+    const status = String(data.status ?? '');
+    if (ok.includes(status)) return;
+    if (data.id && status !== 'canceled') {
+      await this.post(`/payment_intents/${data.id}/cancel`, {}).catch(() => undefined);
+    }
+    throw new ProviderRejectedException(
+      status === 'requires_action'
+        ? 'This card needs bank verification (3-D Secure) — please use another card'
+        : `Card payment not completed (${status || 'unknown'})`,
+    );
   }
 
   async refund(
@@ -90,19 +158,42 @@ export class StripePaymentProvider implements PaymentProvider {
     amount?: number,
     idempotencyKey?: string,
   ): Promise<string> {
-    const body: Record<string, string> = { payment_intent: intentId };
+    const body: Record<string, string> = {
+      payment_intent: intentId,
+      'metadata[app]': STRIPE_APP_TAG,
+    };
     if (amount != null) body.amount = String(this.minor(amount));
     const data = await this.post('/refunds', body, { idempotencyKey });
     return data.id as string;
   }
 
   async createCustomer(params: CustomerParams): Promise<string> {
-    const body: Record<string, string> = { 'metadata[userId]': params.userId };
+    const body: Record<string, string> = {
+      'metadata[userId]': params.userId,
+      'metadata[app]': STRIPE_APP_TAG,
+    };
     if (params.email) body.email = params.email;
     if (params.name) body.name = params.name;
     if (params.phone) body.phone = params.phone;
     const data = await this.post('/customers', body);
     return data.id as string;
+  }
+
+  async deleteCustomer(customerRef: string): Promise<void> {
+    // DELETE /v1/customers/{id} also detaches every saved card. Stripe keeps
+    // past charges (its own legal retention); the person's details go.
+    let res: Response;
+    try {
+      res = await fetch(`${this.base}/customers/${encodeURIComponent(customerRef)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${this.secretKey}` },
+      });
+    } catch (e) {
+      throw new BadGatewayException(`Stripe unreachable: ${(e as Error).message}`);
+    }
+    // Already deleted (or never existed in this Stripe account): nothing left.
+    if (res.status === 404) return;
+    await this.parse(res);
   }
 
   async createSetupIntent(customerRef: string): Promise<SetupIntentResult> {
@@ -143,6 +234,7 @@ export class StripePaymentProvider implements PaymentProvider {
       type: 'express',
       'capabilities[transfers][requested]': 'true',
       'metadata[userId]': params.userId,
+      'metadata[app]': STRIPE_APP_TAG,
     };
     if (params.email) body.email = params.email;
     const data = await this.post('/accounts', body);
@@ -179,10 +271,17 @@ export class StripePaymentProvider implements PaymentProvider {
         amount: String(this.minor(params.amount)),
         currency: params.currency.toLowerCase(),
         destination: params.accountId,
+        description: `${APP_LABEL} driver payout`,
+        'metadata[app]': STRIPE_APP_TAG,
       },
       { idempotencyKey: params.idempotencyKey },
     );
     return data.id as string;
+  }
+
+  /** "FAIRSVIA – <what>", so the shared dashboard shows which app charged. */
+  private describe(description?: string): string {
+    return description ? `${APP_LABEL} – ${description}` : `${APP_LABEL} ride`;
   }
 
   private minor(amount: number): number {

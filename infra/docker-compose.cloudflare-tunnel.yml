@@ -1,0 +1,30 @@
+# Public https entry through a named Cloudflare Tunnel instead of opening
+# ports 80/443 on the host. Use together with docker-compose.prod.yml:
+#
+#   docker compose -p fairsvia_prod \
+#     --env-file /home/nova-robotics/secrets/fairsvia/prod-infra.env \
+#     -f infra/docker-compose.prod.yml -f infra/docker-compose.cloudflare-tunnel.yml \
+#     up -d --build
+#
+# The env file holds POSTGRES_PASSWORD, REDIS_PASSWORD, BACKUP_HOST_DIR and
+# TUNNEL_TOKEN (never commit it). The tunnel's public hostname is configured
+# in Cloudflare (api.fairsvia.com -> http://backend:3000); Cloudflare
+# terminates TLS and sends X-Forwarded-Proto: https, which the backend trusts
+# in production (trust proxy).
+services:
+  # The tunnel routes to "backend". It points at one replica so Socket.IO's
+  # polling handshake always hits the same process (nginx does ip_hash for
+  # the same reason). backend2 still runs and shares the BullMQ queues.
+  backend1:
+    networks:
+      default:
+        aliases: [backend]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in the prod infra env file}
+    depends_on:
+      - backend1

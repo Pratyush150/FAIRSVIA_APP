@@ -6,6 +6,7 @@ import { PrismaService } from '../src/common/prisma/prisma.service';
 import { RedisKeys } from '../src/common/redis/redis.keys';
 import { RedisService } from '../src/common/redis/redis.service';
 import { RealtimeService } from '../src/realtime/realtime.service';
+import { NotificationsService } from '../src/notifications/notifications.service';
 
 /**
  * Auto-rickshaw and bike-taxi ride types (Pune pilot): a driver can register
@@ -18,6 +19,7 @@ describe('Auto and bike ride types (e2e)', () => {
   let prisma: PrismaService;
   let redis: RedisService;
   let emit: jest.SpyInstance;
+  let push: jest.SpyInstance;
   const userIds: string[] = [];
 
   const login = async () => {
@@ -48,6 +50,7 @@ describe('Auto and bike ride types (e2e)', () => {
     prisma = app.get(PrismaService);
     redis = app.get(RedisService);
     emit = jest.spyOn(app.get(RealtimeService), 'emitToUser');
+    push = jest.spyOn(app.get(NotificationsService), 'push');
   });
 
   // Only rows this suite created. app.close() drains in-flight BullMQ jobs.
@@ -104,32 +107,38 @@ describe('Auto and bike ride types (e2e)', () => {
     const pin = { lat, lng: lat };
     const stamp = Date.now();
     const parked: Record<string, string> = {};
-    for (const t of ['economy', 'auto', 'bike']) {
-      const id = `e2e-${t}-drv-${stamp}`;
-      parked[t] = id;
-      await redis.client.geoadd(RedisKeys.driversGeo(t), pin.lng, pin.lat, id);
-      await redis.client.set(RedisKeys.driverStatus(id), 'online');
-      // A fresh GPS ping, or dispatch evicts the driver as a ghost.
-      await redis.client.hset(RedisKeys.driverLoc(id), 'ts', String(Date.now()));
-    }
-    const rider = await login();
-    emit.mockClear();
-
-    const created = await request(server)
-      .post('/api/v1/trips')
-      .set(rider.auth)
-      .send({
-        pickupLat: pin.lat,
-        pickupLng: pin.lng,
-        dropoffLat: pin.lat + 0.02,
-        dropoffLng: pin.lng + 0.02,
-        tier,
-      });
-    expect(created.status).toBe(201);
-    expect(created.body.tier).toBe(tier);
-    const tripId = created.body.id as string;
-
+    let tripId: string | undefined;
+    let riderAuth: Record<string, string> | undefined;
+    // Cleanup covers everything from the first geoadd: a booking that fails
+    // must not leave online drivers in Redis for the next run to be offered.
     try {
+      for (const t of ['economy', 'auto', 'bike']) {
+        const id = `e2e-${t}-drv-${stamp}`;
+        parked[t] = id;
+        await redis.client.geoadd(RedisKeys.driversGeo(t), pin.lng, pin.lat, id);
+        await redis.client.set(RedisKeys.driverStatus(id), 'online');
+        // A fresh GPS ping, or dispatch evicts the driver as a ghost.
+        await redis.client.hset(RedisKeys.driverLoc(id), 'ts', String(Date.now()));
+      }
+      const rider = await login();
+      riderAuth = rider.auth;
+      emit.mockClear();
+      push.mockClear();
+
+      const created = await request(server)
+        .post('/api/v1/trips')
+        .set(rider.auth)
+        .send({
+          pickupLat: pin.lat,
+          pickupLng: pin.lng,
+          dropoffLat: pin.lat + 0.02,
+          dropoffLng: pin.lng + 0.02,
+          tier,
+        });
+      expect(created.status).toBe(201);
+      expect(created.body.tier).toBe(tier);
+      tripId = created.body.id as string;
+
       const offeredTo = () =>
         emit.mock.calls
           .filter(([, event]) => event === 'trip:offer')
@@ -138,18 +147,29 @@ describe('Auto and bike ride types (e2e)', () => {
         await new Promise((r) => setTimeout(r, 100));
       }
       expect(offeredTo()).toEqual([parked[tier]]);
+      // And a short-lived push, so a driver with the app in the background
+      // hears about it.
+      expect(push).toHaveBeenCalledWith(
+        parked[tier],
+        expect.objectContaining({
+          data: { kind: 'offer', tripId },
+          ttlSec: expect.any(Number),
+        }),
+      );
     } finally {
       // Release the dispatch loop and clear the parked drivers.
-      await request(server)
-        .post(`/api/v1/trips/${tripId}/cancel`)
-        .set(rider.auth)
-        .send({ reason: 'e2e' });
-      await redis.client.set(
-        RedisKeys.dispatchResponse(tripId),
-        `0:${parked[tier]}`,
-        'PX',
-        30000,
-      );
+      if (tripId && riderAuth) {
+        await request(server)
+          .post(`/api/v1/trips/${tripId}/cancel`)
+          .set(riderAuth)
+          .send({ reason: 'e2e' });
+        await redis.client.set(
+          RedisKeys.dispatchResponse(tripId),
+          `0:${parked[tier]}`,
+          'PX',
+          30000,
+        );
+      }
       for (const [t, id] of Object.entries(parked)) {
         await redis.client.zrem(RedisKeys.driversGeo(t), id);
         await redis.client.del(

@@ -1,4 +1,4 @@
-import { OsmGeoProvider } from './osm-geo.provider';
+import { OsmGeoProvider, osrmMaxSnapM } from './osm-geo.provider';
 
 /** Build a fake fetch that returns `body` as JSON, asserting on the URL. */
 function fakeFetch(body: unknown, ok = true, status = 200) {
@@ -89,6 +89,36 @@ describe('OsmGeoProvider', () => {
     await expect(
       geo.route({ lat: 25.7, lng: -80.1 }, { lat: 25.8, lng: -80.2 }),
     ).rejects.toThrow();
+  });
+
+  it('refuses points outside the loaded map instead of a 0 m route', async () => {
+    // What OSRM really answers for two points ~15,000 km from its Pune extract.
+    (global as any).fetch = fakeFetch({
+      code: 'Ok',
+      routes: [{ distance: 0, duration: 0, geometry: '' }],
+      waypoints: [{ distance: 15863266.6 }, { distance: 15860123.1 }],
+    });
+    await expect(
+      geo.route({ lat: 25.77, lng: -80.19 }, { lat: 25.79, lng: -80.13 }),
+    ).rejects.toMatchObject({
+      response: { code: 'OUTSIDE_SERVICE_AREA' },
+    });
+  });
+
+  it('accepts points a short walk from a road', async () => {
+    (global as any).fetch = fakeFetch({
+      code: 'Ok',
+      routes: [{ distance: 11170.3, duration: 622.3, geometry: 'xy' }],
+      waypoints: [{ distance: 38.2 }, { distance: 412.9 }],
+    });
+    const route = await geo.route({ lat: 18.52, lng: 73.85 }, { lat: 18.56, lng: 73.92 });
+    expect(route.distanceM).toBe(11170);
+  });
+
+  it('OSRM_MAX_SNAP_M overrides the 2 km default', () => {
+    expect(osrmMaxSnapM({})).toBe(2000);
+    expect(osrmMaxSnapM({ OSRM_MAX_SNAP_M: '500' })).toBe(500);
+    expect(osrmMaxSnapM({ OSRM_MAX_SNAP_M: 'junk' })).toBe(2000);
   });
 
   it('surfaces upstream HTTP errors as a bad gateway', async () => {

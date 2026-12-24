@@ -15,12 +15,16 @@ import {
 
 /**
  * Real Google Maps Platform provider. Requires GOOGLE_MAPS_API_KEY with
- * Places, Directions, and Geocoding enabled. Called server-side so the key is
- * never exposed to clients.
+ * Places API (New), Routes API and Geocoding API enabled — the legacy Places /
+ * Directions endpoints cannot be enabled on new Google Cloud projects. Called
+ * server-side so the key is never exposed to clients.
  */
 export class GoogleGeoProvider implements GeoProvider {
   private readonly logger = new Logger('GoogleGeo');
   private static readonly base = 'https://maps.googleapis.com/maps/api';
+  private static readonly placesBase = 'https://places.googleapis.com/v1';
+  private static readonly routesUrl =
+    'https://routes.googleapis.com/directions/v2:computeRoutes';
 
   constructor(private readonly apiKey: string) {}
 
@@ -29,49 +33,49 @@ export class GoogleGeoProvider implements GeoProvider {
     sessionToken?: string,
     bias?: LatLng,
   ): Promise<PlacePrediction[]> {
-    const url = new URL(`${GoogleGeoProvider.base}/place/autocomplete/json`);
-    url.searchParams.set('input', query);
-    url.searchParams.set('key', this.apiKey);
-    if (sessionToken) url.searchParams.set('sessiontoken', sessionToken);
+    const body: Record<string, unknown> = { input: query };
+    if (sessionToken) body.sessionToken = sessionToken;
     if (bias) {
       // Soft bias (not a strict bound): a ~20 km circle around the rider so
       // "Main St" resolves to the one nearby, not the one across the country.
-      // `origin` makes Google return distance_meters per prediction.
-      const point = `${bias.lat},${bias.lng}`;
-      url.searchParams.set('location', point);
-      url.searchParams.set('radius', String(PLACES_BIAS_RADIUS_M));
-      url.searchParams.set('origin', point);
+      // `origin` makes Google return distanceMeters per prediction.
+      const point = { latitude: bias.lat, longitude: bias.lng };
+      body.locationBias = { circle: { center: point, radius: PLACES_BIAS_RADIUS_M } };
+      body.origin = point;
     }
 
-    const data = await this.getJson(url);
-    const predictions = (data.predictions ?? []) as any[];
-    return predictions.map((p) => {
-      const distance = Number(p.distance_meters);
-      return {
-        placeId: p.place_id as string,
-        primaryText: p.structured_formatting?.main_text ?? p.description,
-        secondaryText: p.structured_formatting?.secondary_text ?? '',
-        description: p.description as string,
-        ...(Number.isFinite(distance) ? { distanceM: Math.round(distance) } : {}),
-      };
-    });
+    const data = await this.postJson(`${GoogleGeoProvider.placesBase}/places:autocomplete`, body);
+    const suggestions = (data.suggestions ?? []) as any[];
+    return suggestions
+      .map((s) => s.placePrediction)
+      .filter(Boolean)
+      .map((p) => {
+        const distance = Number(p.distanceMeters);
+        const description = (p.text?.text ?? '') as string;
+        return {
+          placeId: p.placeId as string,
+          primaryText: p.structuredFormat?.mainText?.text ?? description,
+          secondaryText: p.structuredFormat?.secondaryText?.text ?? '',
+          description,
+          ...(Number.isFinite(distance) ? { distanceM: Math.round(distance) } : {}),
+        };
+      });
   }
 
-  async placeDetails(placeId: string): Promise<PlaceDetails> {
-    const url = new URL(`${GoogleGeoProvider.base}/place/details/json`);
-    url.searchParams.set('place_id', placeId);
-    url.searchParams.set('fields', 'formatted_address,geometry');
-    url.searchParams.set('key', this.apiKey);
-
-    const data = await this.getJson(url);
-    const result = data.result;
-    if (!result) throw new BadGatewayException('Place details unavailable');
+  async placeDetails(placeId: string, sessionToken?: string): Promise<PlaceDetails> {
+    const url = new URL(`${GoogleGeoProvider.placesBase}/places/${encodeURIComponent(placeId)}`);
+    if (sessionToken) url.searchParams.set('sessionToken', sessionToken);
+    const result = await this.requestJson(url, {
+      method: 'GET',
+      headers: this.headers('id,formattedAddress,location'),
+    });
+    if (!result?.location) throw new BadGatewayException('Place details unavailable');
     return {
       placeId,
-      address: result.formatted_address as string,
+      address: result.formattedAddress as string,
       location: {
-        lat: result.geometry.location.lat as number,
-        lng: result.geometry.location.lng as number,
+        lat: result.location.latitude as number,
+        lng: result.location.longitude as number,
       },
     };
   }
@@ -96,20 +100,66 @@ export class GoogleGeoProvider implements GeoProvider {
   }
 
   async route(origin: LatLng, destination: LatLng): Promise<RouteResult> {
-    const url = new URL(`${GoogleGeoProvider.base}/directions/json`);
-    url.searchParams.set('origin', `${origin.lat},${origin.lng}`);
-    url.searchParams.set('destination', `${destination.lat},${destination.lng}`);
-    url.searchParams.set('key', this.apiKey);
-
-    const data = await this.getJson(url);
+    const wp = (l: LatLng) => ({ location: { latLng: { latitude: l.lat, longitude: l.lng } } });
+    const data = await this.postJson(
+      GoogleGeoProvider.routesUrl,
+      {
+        origin: wp(origin),
+        destination: wp(destination),
+        travelMode: 'DRIVE',
+        // Plain (non-traffic-aware) routing matches what the fare model was
+        // calibrated on and keeps the request in the cheaper Routes SKU.
+        routingPreference: 'TRAFFIC_UNAWARE',
+      },
+      'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline',
+    );
     const route = (data.routes ?? [])[0];
     if (!route) throw new BadGatewayException('No route found');
-    const leg = route.legs[0];
     return {
-      distanceM: leg.distance.value as number,
-      durationS: leg.duration.value as number,
-      polyline: route.overview_polyline.points as string,
+      distanceM: route.distanceMeters as number,
+      // Routes returns the duration as a protobuf string, e.g. "928s".
+      durationS: Math.round(parseFloat(String(route.duration ?? '0'))),
+      polyline: route.polyline.encodedPolyline as string,
     };
+  }
+
+  private headers(fieldMask?: string): Record<string, string> {
+    return {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': this.apiKey,
+      ...(fieldMask ? { 'X-Goog-FieldMask': fieldMask } : {}),
+    };
+  }
+
+  private postJson(url: string, body: unknown, fieldMask?: string): Promise<any> {
+    return this.requestJson(new URL(url), {
+      method: 'POST',
+      headers: this.headers(fieldMask),
+      body: JSON.stringify(body),
+    });
+  }
+
+  /** Places (New) / Routes: HTTP status carries the error, body is {error:{status,message}}. */
+  private async requestJson(url: URL, init: RequestInit): Promise<any> {
+    let res: Response;
+    try {
+      res = await fetch(url, init);
+    } catch (e) {
+      this.logger.error(`Google Maps request failed: ${(e as Error).message}`);
+      throw new BadGatewayException('Maps provider unreachable');
+    }
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const err = (await res.json())?.error;
+        detail = `${err?.status ?? ''} ${err?.message ?? ''}`.trim();
+      } catch {
+        /* body was not JSON */
+      }
+      this.logger.error(`Google Maps ${res.status}: ${detail}`);
+      throw new BadGatewayException(`Maps provider error: ${res.status}`);
+    }
+    return res.json();
   }
 
   private async getJson(url: URL): Promise<any> {

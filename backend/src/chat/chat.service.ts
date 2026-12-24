@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { TripStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -12,6 +13,19 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { RedisService } from '../common/redis/redis.service';
 import { RedisKeys } from '../common/redis/redis.keys';
 import { RealtimeService } from '../realtime/realtime.service';
+import { SupportService } from '../support/support.service';
+import { BlocksService } from '../blocks/blocks.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CHAT_REPORT_REASONS } from './dto/report-chat.dto';
+
+const REASON_LABEL: Record<(typeof CHAT_REPORT_REASONS)[number], string> = {
+  harassment: 'Harassment or bullying',
+  threats: 'Threats or violence',
+  sexual: 'Sexual or inappropriate messages',
+  hate: 'Hate or discrimination',
+  spam: 'Spam or scam',
+  other: 'Something else',
+};
 
 const MAX_LEN = 500;
 const HISTORY_CAP = 200;
@@ -47,6 +61,9 @@ export class ChatService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly realtime: RealtimeService,
+    @Optional() private readonly support?: SupportService,
+    @Optional() private readonly blocks?: BlocksService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   async postMessage(
@@ -82,6 +99,20 @@ export class ChatService {
     this.realtime.emitToUser(trip.riderId, 'trip:message', msg);
     if (trip.driverId) this.realtime.emitToUser(trip.driverId, 'trip:message', msg);
 
+    // And a push to the other person: a driver navigating in a maps app, or a
+    // rider with the phone in a pocket, otherwise never sees "I'm by the blue
+    // door" until they open the app. The apps show nothing for a push while
+    // they are open, so this does not double up with the socket message.
+    const fromRider = senderId === trip.riderId;
+    const recipient = fromRider ? trip.driverId : trip.riderId;
+    if (recipient && this.notifications) {
+      void this.notifications.push(recipient, {
+        title: fromRider ? 'Message from your rider' : 'Message from your driver',
+        body: clean.length > 120 ? `${clean.slice(0, 119)}…` : clean,
+        data: { kind: 'chat', tripId },
+      });
+    }
+
     return msg;
   }
 
@@ -116,6 +147,48 @@ export class ChatService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+  }
+
+  /**
+   * Report this trip's chat: opens a safety ticket for the ops team carrying
+   * the transcript as it is now (chat expires after 24 h, so the report keeps
+   * the evidence), and optionally blocks the other person. Allowed whether or
+   * not the chat is still open, so a message read later can still be reported.
+   */
+  async report(
+    userId: string,
+    tripId: string,
+    reason: (typeof CHAT_REPORT_REASONS)[number],
+    note?: string,
+    block = false,
+  ): Promise<{ ticketId: string; blocked: boolean }> {
+    if (!this.support) throw new BadRequestException('Reporting is not available.');
+    const trip = await this.participantTrip(userId, tripId);
+    const raw = await this.redis.client.lrange(RedisKeys.tripChat(tripId), 0, -1);
+    const msgs = raw.map((r) => JSON.parse(r) as ChatMessage);
+    const role = (id: string) => (id === trip.riderId ? 'Rider' : id === trip.driverId ? 'Driver' : 'Unknown');
+    const reporter = role(userId);
+    const transcript = msgs.length
+      ? msgs.map((m) => `[${new Date(m.ts).toISOString()}] ${role(m.from)}: ${m.text}`).join('\n')
+      : '(no messages left: chat is kept for 24 hours)';
+    const body =
+      `Chat report from the ${reporter.toLowerCase()} on trip ${tripId}.\n` +
+      `Reason: ${REASON_LABEL[reason]}\n` +
+      (note?.trim() ? `Note: ${note.trim()}\n` : '') +
+      (block ? 'The reporter also blocked the other person.\n' : '') +
+      `\nTranscript (${msgs.length} message${msgs.length === 1 ? '' : 's'}):\n${transcript}`;
+    const ticket = await this.support.create(userId, {
+      subject: `Chat report: ${REASON_LABEL[reason]}`,
+      message: body,
+      category: 'safety',
+      tripId,
+    });
+    let blocked = false;
+    if (block && this.blocks && trip.driverId) {
+      await this.blocks.blockFromTrip(userId, tripId);
+      blocked = true;
+    }
+    return { ticketId: (ticket as { id: string }).id, blocked };
   }
 
   /** Loads the trip and asserts the user is its rider or driver. */

@@ -10,13 +10,15 @@ class _MockSafety extends Mock implements SafetyRemoteDataSource {}
 const _c1 = EmergencyContact(id: 'a', name: 'Mum', phone: '+998901110001');
 const _c2 = EmergencyContact(id: 'b', name: 'Dad', phone: '+998901110002');
 
-SosResult _result({int notified = 0, int total = 0, bool repeat = false}) =>
+SosResult _result(
+        {int notified = 0, int total = 0, bool repeat = false, bool textAlerts = true}) =>
     SosResult(
       incidentId: 'inc',
       contactsNotified: notified,
       contactsTotal: total,
       repeat: repeat,
       emergencyNumbers: const [],
+      textAlerts: textAlerts,
     );
 
 void main() {
@@ -29,6 +31,7 @@ void main() {
     when(() => safety.emergencyNumbers())
         .thenAnswer((_) async => EmergencyNumber.fallback);
     when(() => safety.contacts()).thenAnswer((_) async => const []);
+    when(() => safety.textAlertsLive()).thenAnswer((_) async => true);
   });
 
   Future<void> pump(WidgetTester tester, {SafetyLocator? locate}) async {
@@ -111,6 +114,21 @@ void main() {
 
     expect(find.textContaining("Texted 1 of 2 contacts — 1 couldn't be reached"),
         findsOneWidget);
+  });
+
+  testWidgets('with text alerts off it never claims contacts were texted', (tester) async {
+    when(() => safety.textAlertsLive()).thenAnswer((_) async => false);
+    when(() => safety.contacts()).thenAnswer((_) async => const [_c1, _c2]);
+    when(() => safety.raiseSos(any(), lat: any(named: 'lat'), lng: any(named: 'lng')))
+        .thenAnswer((_) async => _result(total: 2, textAlerts: false));
+    await pump(tester);
+
+    expect(find.textContaining('contacts will not be texted'), findsOneWidget);
+    expect(find.textContaining('Texts Mum'), findsNothing);
+    await sendSos(tester);
+
+    expect(find.textContaining("Your emergency contacts weren't texted"), findsOneWidget);
+    expect(find.textContaining('Texted your'), findsNothing);
   });
 
   testWidgets('a location that never comes does not stop the alert', (tester) async {

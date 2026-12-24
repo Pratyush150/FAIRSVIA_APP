@@ -1,0 +1,73 @@
+# ARM (linux/arm64) smoke-test stack — opt-in, fully separate from the dev
+# stack: own compose project, network, volumes and port. On an x86 host it runs
+# under QEMU emulation (needs binfmt: `docker run --privileged --rm
+# tonistiigi/binfmt --install arm64`), so it is slow; on a Graviton/Ampere host
+# it runs natively. See docs/multi-arch.md.
+#
+#   docker buildx build --platform linux/arm64 -f backend/Dockerfile.prod \
+#     -t fairsvia-backend:prod-arm64-test --load backend
+#   docker compose -p fairsvia-arm64 -f infra/docker-compose.arm64-test.yml up -d
+#   curl localhost:3290/api/v1/health
+#   docker compose -p fairsvia-arm64 -f infra/docker-compose.arm64-test.yml down -v
+#
+# NODE_ENV=development: the production config guard needs real Stripe/SMTP/SMS
+# keys, which a throwaway test stack must not carry. Everything else (compiled
+# dist, Prisma engine, PostGIS, Redis, migrations) is the production image.
+
+services:
+  postgres:
+    image: imresamu/postgis:16-3.4.3-bullseye@sha256:f899cddec7d0c6b3ddd05dea8e9fbe6d5e4a9d479d6ff7bf5658aef9d444f939
+    platform: linux/arm64
+    environment:
+      POSTGRES_USER: fairsvia
+      POSTGRES_PASSWORD: fairsvia-arm64-test
+      POSTGRES_DB: fairsvia
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fairsvia -d fairsvia"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    platform: linux/arm64
+    # Emulation only: under QEMU, Redis's start-up probe for the old ARM64
+    # kernel copy-on-write bug misfires (the kernel is really the x86 host's)
+    # and Redis exits. Do NOT copy this to a real ARM host; a current kernel
+    # there passes the check.
+    command: ["redis-server", "--ignore-warnings", "ARM64-COW-BUG"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    image: fairsvia-backend:prod-arm64-test
+    platform: linux/arm64
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      DATABASE_URL: postgresql://fairsvia:fairsvia-arm64-test@postgres:5432/fairsvia?schema=public
+      REDIS_URL: redis://redis:6379
+      EMAIL_PROVIDER: mock
+      SMS_PROVIDER: mock
+      # The simulator's admin (tools/fake-driver-simulator/full-ride.mjs).
+      ADMIN_PHONES: "+19900000001"
+      STRIPE_SECRET_KEY: ""
+      GOOGLE_MAPS_API_KEY: ""
+      OSRM_BASE_URL: ""
+      NOMINATIM_BASE_URL: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "3290:3000"
+
+volumes:
+  pgdata:

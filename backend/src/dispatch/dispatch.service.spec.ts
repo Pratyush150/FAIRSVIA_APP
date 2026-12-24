@@ -36,11 +36,12 @@ describe('DispatchService', () => {
     const surge = { releaseDemand: jest.fn().mockResolvedValue(undefined) };
     const sms = { sendOtp: jest.fn(), sendMessage: jest.fn().mockResolvedValue(undefined) };
     const metrics = { offerOutcome: jest.fn() };
+    const notifications = { push: jest.fn().mockResolvedValue(undefined), notifyTrip: jest.fn() };
     const svc = new DispatchService(
       prisma as never,
       redis as never,
       realtime as never,
-      {} as never,
+      notifications as never,
       {} as never,
       favorites as never,
       geo as never,
@@ -51,7 +52,7 @@ describe('DispatchService', () => {
       flagsAllOff as never,
       metrics as never,
     );
-    return { svc, redis, queue, favorites, metrics, realtime, prisma, drivers, surge, geo, sms };
+    return { svc, redis, queue, favorites, metrics, realtime, prisma, drivers, surge, geo, sms, notifications };
   }
 
   it('dispatchTrip enqueues a durable job keyed by tripId (de-dupe)', async () => {
@@ -197,7 +198,7 @@ describe('DispatchService', () => {
     // The offer card: road approach numbers from the ranking route when we
     // have them, straight-line otherwise, plus dropoff/duration/surge.
     it('trip:offer carries road approach ETA/distance from the cached ranking route, plus dropoff/durationS/surge', async () => {
-      const { svc, redis, realtime } = make();
+      const { svc, redis, realtime, notifications } = make();
       redis.client.set.mockResolvedValue('OK');
       const internals = svc as unknown as Internals;
       internals.awaitResponse = jest.fn().mockResolvedValue('timeout');
@@ -214,6 +215,14 @@ describe('DispatchService', () => {
         approachDistanceM: 1840,
         approachEtaS: 312,
         approachSource: 'road',
+      });
+      // A push too, for a driver with the app in the background; it expires
+      // with the offer.
+      expect(notifications.push).toHaveBeenCalledWith('driver-A', {
+        title: 'New ride request',
+        body: expect.any(String),
+        data: { kind: 'offer', tripId: 'trip-1' },
+        ttlSec: 15,
       });
     });
 
@@ -414,6 +423,45 @@ describe('DispatchService', () => {
     await internals.sweep(trip, new Set(), { name: 'R', rating: 5 }, Date.now() + 60000);
 
     expect(internals.offerTo.mock.calls.map((c) => c[0])).toEqual(['driver-B']);
+  });
+
+  it('sweep never offers to a driver kept apart from the rider by a block', async () => {
+    const { svc, redis, prisma } = make();
+    redis.client.get.mockImplementation(async (k: string) =>
+      k.endsWith(':status') ? 'online' : null,
+    );
+    prisma.trip.findUnique.mockResolvedValue({ status: 'matching' });
+    const internals = svc as unknown as {
+      nearestDrivers: jest.Mock;
+      rankByRoadEta: jest.Mock;
+      offerTo: jest.Mock;
+      sweep: (
+        t: unknown,
+        f: Set<string>,
+        r: unknown,
+        d: number,
+        max: number,
+        apart: Set<string>,
+      ) => Promise<string>;
+    };
+    internals.nearestDrivers = jest.fn().mockResolvedValue(['driver-A', 'driver-B']);
+    internals.rankByRoadEta = jest.fn(async (_t: unknown, c: string[]) => c);
+    internals.offerTo = jest.fn().mockResolvedValue(false);
+
+    const trip = { id: 'trip-1', tier: 'economy', pickupLat: 25.7, pickupLng: -80.2 };
+    // Even as a favourite, a blocked driver is skipped.
+    await internals.sweep(
+      trip,
+      new Set(['driver-A']),
+      { name: 'R', rating: 5 },
+      Date.now() + 60000,
+      9,
+      new Set(['driver-A']),
+    );
+
+    const offered = internals.offerTo.mock.calls.map((c) => c[0]);
+    expect(offered).not.toContain('driver-A');
+    expect(offered).toContain('driver-B');
   });
 
   it('rankByRoadEta caches each candidate route for the offer card', async () => {

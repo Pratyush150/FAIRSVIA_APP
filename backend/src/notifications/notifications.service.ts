@@ -184,6 +184,18 @@ export class NotificationsService {
     return { ok: true, marked: res.count };
   }
 
+  /**
+   * Push without an inbox entry, for messages that are only useful in the
+   * moment (a chat line). Same durable queue and fan-out as [notify]. The apps
+   * show nothing for a push that arrives while they are open, so this only
+   * reaches someone who is in another app or has the screen off.
+   */
+  async push(userId: string, message: PushMessage): Promise<void> {
+    await this.queue
+      .add(NOTIFY_JOB, { userId, message }, DEFAULT_JOB_OPTS)
+      .catch((e) => this.logger.warn(`push enqueue failed: ${e}`));
+  }
+
   /** The actual fan-out send — invoked by the notifications queue worker. */
   async deliver(userId: string, message: PushMessage): Promise<void> {
     const targets = await this.prisma.deviceToken.findMany({

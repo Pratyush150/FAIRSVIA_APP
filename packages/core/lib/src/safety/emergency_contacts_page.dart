@@ -9,7 +9,9 @@ import 'safety_remote_data_source.dart';
 import 'package:shared_models/shared_models.dart';
 
 /// Up to three people who get a text — with the location, car and plate —
-/// when the user presses SOS during a ride.
+/// when the user presses SOS during a ride. While the server has no SMS
+/// provider ([SafetyRemoteDataSource.textAlertsLive] false) the page says the
+/// texts aren't on yet instead of promising them.
 class EmergencyContactsPage extends StatefulWidget {
   const EmergencyContactsPage({super.key, required this.safety});
 
@@ -22,6 +24,7 @@ class EmergencyContactsPage extends StatefulWidget {
 class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
   List<EmergencyContact>? _contacts;
   String? _loadError;
+  bool _textAlerts = true;
 
   @override
   void initState() {
@@ -31,12 +34,21 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
 
   Future<void> _load() async {
     setState(() => _loadError = null);
+    _loadTextAlerts();
     try {
       final c = await widget.safety.contacts();
       if (mounted) setState(() => _contacts = c);
     } on ApiException catch (e) {
       if (mounted) setState(() => _loadError = e.message);
     }
+  }
+
+  // Best-effort: if this fails, keep the default wording.
+  Future<void> _loadTextAlerts() async {
+    try {
+      final live = await widget.safety.textAlertsLive();
+      if (mounted) setState(() => _textAlerts = live);
+    } catch (_) {}
   }
 
   Future<void> _add() async {
@@ -101,8 +113,12 @@ class _EmergencyContactsPageState extends State<EmergencyContactsPage> {
             AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 96),
         children: [
           Text(
-            'If you press SOS during a ride, these people get a text with '
-            'where you are, the car and its plate.',
+            _textAlerts
+                ? 'If you press SOS during a ride, these people get a text with '
+                    'where you are, the car and its plate.'
+                : 'Text alerts to these people are not switched on yet. If you '
+                    'press SOS during a ride, ${AppBrand.name} safety is alerted, '
+                    'but these contacts are not texted: call them yourself.',
             style: theme.textTheme.bodyLarge,
           ),
           const SizedBox(height: AppSpacing.xl),

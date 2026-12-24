@@ -1,6 +1,7 @@
 import {
   signStripePayload,
   verifyStripeSignature,
+  verifyStripeSignatureAny,
   WebhookVerificationError,
 } from './stripe-webhook.util';
 
@@ -53,6 +54,34 @@ describe('verifyStripeSignature', () => {
   it('rejects a malformed header', () => {
     expect(() => verifyStripeSignature(body, 'garbage', secret)).toThrow(
       /malformed/i,
+    );
+  });
+});
+
+describe('verifyStripeSignatureAny (platform + connected-account destinations)', () => {
+  const body = JSON.stringify({ id: 'evt_2', type: 'account.updated', data: { object: {} } });
+  const platform = 'whsec_platform';
+  const connect = 'whsec_connect';
+  const both = ` ${platform} , ${connect} `;
+
+  it('accepts an event signed by either configured secret', () => {
+    expect(verifyStripeSignatureAny(body, signStripePayload(body, platform), both).id).toBe('evt_2');
+    expect(verifyStripeSignatureAny(body, signStripePayload(body, connect), both).id).toBe('evt_2');
+  });
+
+  it('still accepts a single secret (the existing configuration)', () => {
+    expect(verifyStripeSignatureAny(body, signStripePayload(body, platform), platform).id).toBe('evt_2');
+  });
+
+  it('rejects a signature from an unlisted secret', () => {
+    expect(() =>
+      verifyStripeSignatureAny(body, signStripePayload(body, 'whsec_attacker'), both),
+    ).toThrow(/mismatch/i);
+  });
+
+  it('rejects when no secret is configured', () => {
+    expect(() => verifyStripeSignatureAny(body, signStripePayload(body, platform), ' , ')).toThrow(
+      /No webhook secret/,
     );
   });
 });

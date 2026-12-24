@@ -198,6 +198,9 @@ class SafetySheet extends StatefulWidget {
 class _SafetySheetState extends State<SafetySheet> {
   List<EmergencyNumber> _numbers = EmergencyNumber.fallback;
   List<EmergencyContact>? _contacts;
+  // Whether the server really texts contacts. Until it answers, assume it
+  // does (the result panel corrects it from the SOS response either way).
+  bool _textAlerts = true;
   bool _sending = false;
   SosResult? _result;
   String? _error;
@@ -213,6 +216,14 @@ class _SafetySheetState extends State<SafetySheet> {
   void _load() {
     _loadNumbers();
     _loadContacts();
+    _loadTextAlerts();
+  }
+
+  Future<void> _loadTextAlerts() async {
+    try {
+      final live = await widget.safety.textAlertsLive();
+      if (mounted) setState(() => _textAlerts = live);
+    } catch (_) {}
   }
 
   Future<void> _loadNumbers() async {
@@ -360,6 +371,7 @@ class _SafetySheetState extends State<SafetySheet> {
                       const SizedBox(height: AppSpacing.sm),
                       _SosExplainer(
                         contacts: _contacts,
+                        textAlerts: _textAlerts,
                         onManage: _manageContacts,
                       ),
                     ],
@@ -431,9 +443,14 @@ class _CallTile extends StatelessWidget {
 }
 
 class _SosExplainer extends StatelessWidget {
-  const _SosExplainer({required this.contacts, required this.onManage});
+  const _SosExplainer({
+    required this.contacts,
+    required this.onManage,
+    this.textAlerts = true,
+  });
 
   final List<EmergencyContact>? contacts;
+  final bool textAlerts;
   final VoidCallback onManage;
 
   @override
@@ -446,6 +463,10 @@ class _SosExplainer extends StatelessWidget {
       // showed different text while contacts were still loading).
       text = 'Alerts ${AppBrand.name} safety with your location, the car and '
           'its plate.';
+    } else if (!textAlerts) {
+      text = 'Alerts ${AppBrand.name} safety with your location, the car and '
+          "its plate. Text alerts aren't switched on yet, so your emergency "
+          'contacts will not be texted: call them if you can.';
     } else if (c.isEmpty) {
       text = 'Alerts ${AppBrand.name} safety with your location, the car and '
           "its plate. You haven't added emergency contacts, so nobody you "
@@ -492,7 +513,15 @@ class _SentPanel extends StatelessWidget {
             : 'SOS sent to ${AppBrand.name} safety.',
       ),
     ];
-    if (r.contactsTotal == 0) {
+    if (!r.textAlerts && r.contactsTotal > 0) {
+      // SMS isn't set up on the server: nobody was texted. Never claim it.
+      lines.add(_Notice(
+        icon: PhosphorIconsRegular.chatCircleSlash,
+        color: AppColors.warning,
+        text: "Your emergency contacts weren't texted: text alerts aren't "
+            'switched on yet. Call them if you can.',
+      ));
+    } else if (r.contactsTotal == 0) {
       lines.add(_Notice(
         icon: PhosphorIconsRegular.userPlus,
         color: AppColors.warning,

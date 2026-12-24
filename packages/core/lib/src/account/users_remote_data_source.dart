@@ -15,13 +15,15 @@ class UsersRemoteDataSource {
         return AppUser.fromJson(res.data!);
       });
 
-  Future<AppUser> updateMe({String? fullName, String? email}) =>
+  /// [phone] is the contact number (E.164); pass `''` to remove it.
+  Future<AppUser> updateMe({String? fullName, String? email, String? phone}) =>
       _guard(() async {
         final res = await _dio.patch<Map<String, dynamic>>(
           '/users/me',
           data: {
             'fullName': ?fullName,
             'email': ?email,
+            'phone': ?phone,
           },
         );
         return AppUser.fromJson(res.data!);

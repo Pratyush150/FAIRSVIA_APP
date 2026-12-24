@@ -15,4 +15,9 @@ export interface SmsProvider {
    * installed anything.
    */
   sendMessage(phone: string, message: string): Promise<void>;
+
+  /** False for the mock, which only logs: nothing reaches a phone. Callers
+   *  must not tell a user that someone was texted when this is false.
+   *  Undefined counts as true (real providers, test doubles). */
+  readonly delivers?: boolean;
 }

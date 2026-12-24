@@ -6,7 +6,7 @@ import { PaymentsProcessor } from './payments.processor';
 import { QUEUE_PAYMENTS } from './payments.queue';
 import { PaymentsController } from './payments.controller';
 import { PaymentsAdminController } from './payments-admin.controller';
-import { ConnectController } from './connect.controller';
+import { ConnectController, ConnectPagesController } from './connect.controller';
 import { WebhookController } from './webhook.controller';
 import { PAYMENT_PROVIDER } from './payment-provider.interface';
 import { MockPaymentProvider } from './mock-payment.provider';
@@ -19,6 +19,7 @@ import { StripePaymentProvider } from './stripe-payment.provider';
     PaymentsController,
     PaymentsAdminController,
     ConnectController,
+    ConnectPagesController,
     WebhookController,
   ],
   providers: [
@@ -31,7 +32,9 @@ import { StripePaymentProvider } from './stripe-payment.provider';
         if (key && key.length > 0) {
           Logger.log('Using Stripe payment provider', 'PaymentsModule');
           const base = config.get<string>('stripeApiBaseUrl');
-          return new StripePaymentProvider(key, base);
+          return new StripePaymentProvider(key, base, {
+            statementDescriptorSuffix: config.get<string>('stripeStatementDescriptorSuffix'),
+          });
         }
         return new MockPaymentProvider();
       },

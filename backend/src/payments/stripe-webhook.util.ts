@@ -75,6 +75,37 @@ export function verifyStripeSignature(
   return event;
 }
 
+/**
+ * Verify against several endpoint secrets (a comma-separated list). Stripe
+ * gives every webhook destination its own signing secret, and a Connect
+ * platform needs two — one for its own events, one for connected-account events
+ * (e.g. `account.updated` for drivers) — pointed at the same URL. The event is
+ * accepted if any secret verifies; otherwise the first failure is thrown.
+ */
+export function verifyStripeSignatureAny(
+  rawBody: Buffer | string,
+  signatureHeader: string | undefined,
+  secrets: string,
+  toleranceSec = 300,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): StripeEvent {
+  const list = secrets
+    .split(',')
+    .map((x) => x.trim())
+    .filter((x) => x.length > 0);
+  if (list.length === 0) throw new WebhookVerificationError('No webhook secret configured');
+  let firstError: unknown;
+  for (const secret of list) {
+    try {
+      return verifyStripeSignature(rawBody, signatureHeader, secret, toleranceSec, nowSec);
+    } catch (e) {
+      if (!(e instanceof WebhookVerificationError)) throw e;
+      firstError ??= e;
+    }
+  }
+  throw firstError;
+}
+
 /** Build a `Stripe-Signature` header for a payload — used by tests. */
 export function signStripePayload(
   rawBody: string,

@@ -149,6 +149,11 @@ describe('Ride App API (e2e)', () => {
         dropoffLng: -80.1937,
       });
     expect(res.status).toBe(200);
+    // Cancellation terms travel with the quote, so the app can show them
+    // before booking (Play/App Store: no undisclosed charges).
+    expect(res.body.cancellationFee).toBeGreaterThan(0);
+    expect(res.body.cancelGraceSeconds).toBe(120);
+    expect(res.body.noShowWaitSeconds).toBeGreaterThan(0);
     // Cheapest first: bike and auto (India's two-/three-wheelers), then cars.
     expect(res.body.tiers.map((t: { tier: string }) => t.tier)).toEqual([
       'bike',
@@ -607,13 +612,15 @@ describe('Ride App API (e2e)', () => {
   });
 
   it('updates the profile (name + email) via PATCH /users/me', async () => {
+    // Emails are unique (they are the sign-in identity), so a fresh address.
+    const email = `rider.${Date.now()}@example.com`;
     const res = await request(server)
       .patch('/api/v1/users/me')
       .set('Authorization', `Bearer ${token}`)
-      .send({ fullName: 'Test Rider', email: 'rider@example.com' });
+      .send({ fullName: 'Test Rider', email });
     expect(res.status).toBe(200);
     expect(res.body.fullName).toBe('Test Rider');
-    expect(res.body.email).toBe('rider@example.com');
+    expect(res.body.email).toBe(email);
   });
 
   it('rejects an invalid email on profile update', async () => {

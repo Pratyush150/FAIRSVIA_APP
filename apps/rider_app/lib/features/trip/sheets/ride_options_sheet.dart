@@ -208,10 +208,14 @@ class _RideOptionsExtras extends StatelessWidget {
             const InfoPoint(
               icon: PhosphorIconsRegular.ruler,
               title: 'Final fare',
-              text:
-                  'Based on the distance and time actually driven. Tolls '
-                  'and waiting time are charged separately.',
+              text: 'Based on the distance and time actually driven.',
             ),
+            if (cancelTerms(estimate) case final terms?)
+              InfoPoint(
+                icon: PhosphorIconsRegular.x,
+                title: 'Cancelling',
+                text: terms,
+              ),
             if (tiers.any((t) => t.breakdown != null))
               const InfoPoint(
                 icon: PhosphorIconsRegular.info,
@@ -284,6 +288,31 @@ class _RideOptionsExtras extends StatelessWidget {
   }
 }
 
+/// The cancellation terms in one sentence, from the server's numbers; null
+/// when an older backend didn't send them (then the cancel dialog still warns).
+@visibleForTesting
+String? cancelTerms(TripEstimate estimate) {
+  final fee = estimate.cancellationFee;
+  if (fee == null || fee <= 0) return null;
+  final money = Fmt.money(fee, estimate.currency);
+  final grace = estimate.cancelGraceSeconds;
+  final wait = estimate.noShowWaitSeconds;
+  String mins(int s) {
+    final m = (s / 60).round();
+    return m == 1 ? '1 min' : '$m min';
+  }
+
+  final free = grace != null && grace > 0
+      ? 'Free for ${mins(grace)} after a driver accepts, then $money '
+          '(never more than the fare).'
+      : 'A $money fee applies once a driver accepts (never more than the fare).';
+  final noShow = wait != null && wait > 0
+      ? ' The same fee applies if you don\'t come out within '
+          '${mins(wait)} of your driver arriving.'
+      : '';
+  return '$free$noShow';
+}
+
 /// The order the ride list shows: the server's. It already leads with
 /// India's own vehicles for the Pune market (cheapest first: bike, auto,
 /// then the cars), so every look — Plan D included — keeps it.
@@ -334,7 +363,7 @@ class _BookForSomeoneElseRow extends StatelessWidget {
                 style: theme.textTheme.bodyMedium,
               ),
               Text(
-                'They get the start code by text',
+                'Give them the start code shown in your app',
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -474,8 +503,8 @@ Future<TripPassenger?> _askPassenger(
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'We text them the start code and let you know when the '
-                'driver arrives. You still pay and can track the ride.',
+                'Give them the start code shown in your app once a driver '
+                'is on the way. You still pay and can track the ride.',
                 style: Theme.of(ctx).textTheme.bodySmall,
               ),
             ],

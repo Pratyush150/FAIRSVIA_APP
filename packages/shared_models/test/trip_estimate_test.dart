@@ -56,4 +56,38 @@ void main() {
       expect(r.surge, 2);
     });
   });
+
+  group('cancellation terms', () {
+    Map<String, dynamic> json([Map<String, dynamic> extra = const {}]) => {
+          'distanceM': 1000,
+          'durationS': 300,
+          'polyline': '',
+          'surge': 1,
+          'currency': 'USD',
+          'pickup': {'lat': 1, 'lng': 2},
+          'dropoff': {'lat': 3, 'lng': 4},
+          'tiers': <dynamic>[],
+          ...extra,
+        };
+
+    test('parsed from the server and kept through a re-price', () {
+      final e = TripEstimate.fromJson(json({
+        'cancellationFee': 5,
+        'cancelGraceSeconds': 120,
+        'noShowWaitSeconds': 300,
+      }));
+      expect(e.cancellationFee, 5.0);
+      expect(e.cancelGraceSeconds, 120);
+      expect(e.noShowWaitSeconds, 300);
+      final r = e.repriced(tier: 'economy', fare: 9);
+      expect(r.cancellationFee, 5.0);
+      expect(r.noShowWaitSeconds, 300);
+    });
+
+    test('absent from an older backend', () {
+      final e = TripEstimate.fromJson(json());
+      expect(e.cancellationFee, isNull);
+      expect(e.cancelGraceSeconds, isNull);
+    });
+  });
 }

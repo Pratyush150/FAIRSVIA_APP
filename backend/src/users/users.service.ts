@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CreatePlaceDto } from './dto/create-place.dto';
@@ -17,15 +22,37 @@ export class UsersService {
   }
 
   async update(userId: string, dto: UpdateUserDto) {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        fullName: dto.fullName,
-        email: dto.email,
-        photoUrl: dto.photoUrl,
-      },
-    });
-    return this.toPublic(user);
+    const current = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!current) throw new NotFoundException('User not found.');
+
+    // The sign-in email is the account's identity: changing it here, with no
+    // code sent to the new address, would let anyone claim an address.
+    let email: string | undefined;
+    if (dto.email !== undefined) {
+      const next = dto.email.trim().toLowerCase();
+      if (current.email && next !== current.email) {
+        throw new BadRequestException('Your sign-in email cannot be changed here.');
+      }
+      email = next;
+    }
+    const phone = dto.phone === undefined ? undefined : dto.phone === '' ? null : dto.phone;
+
+    try {
+      const user = await this.prisma.user.update({
+        where: { id: userId },
+        data: { fullName: dto.fullName, email, phone, photoUrl: dto.photoUrl },
+      });
+      return this.toPublic(user);
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') {
+        throw new ConflictException(
+          dto.phone !== undefined
+            ? 'That phone number is already on another account.'
+            : 'That email is already on another account.',
+        );
+      }
+      throw e;
+    }
   }
 
   async listPlaces(userId: string) {
@@ -77,7 +104,7 @@ export class UsersService {
 
   private toPublic(user: {
     id: string;
-    phone: string;
+    phone: string | null;
     email: string | null;
     fullName: string | null;
     photoUrl: string | null;

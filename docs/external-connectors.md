@@ -21,12 +21,13 @@ container **recreate** — not a code change.
 
 | # | Vendor | Purpose | Module | State |
 | --- | --- | --- | --- | --- |
-| 1 | **Stripe** | Card payments, payouts | `payments/` | 🟡 Live, webhooks broken |
+| 1 | **Stripe** | Card payments, payouts | `payments/` | 🟢 Test mode live, webhooks working (2026-12-07) |
 | 2 | **Google Maps** | Routing, ETA, geocoding | `geo/` | 🟢 Live |
 | 3 | **Google FCM** | Push notifications | `notifications/` | 🔴 Mock |
 | 4 | **AWS** | SNS (SMS) + SES (email) | `auth/sms/`, `email/` | 🔴 Mock (creds present) |
 | 5 | **Twilio** | SMS (alternative to SNS) | `auth/sms/` | 🔴 Mock |
 | 6 | **Checkr** | Driver background checks | `background/` | 🔴 Mock |
+| 7 | **Gmail SMTP** | Sign-in codes by email (and receipts) | `email/`, `auth/` | 🟢 Live (2026-12-07) |
 
 Twilio and AWS SNS are **alternatives**, selected by `SMS_PROVIDER`
 (`twilio` | `sns` | `mock`). Only one will ever be used, so in practice this is
@@ -34,39 +35,53 @@ Twilio and AWS SNS are **alternatives**, selected by `SMS_PROVIDER`
 
 ---
 
-## 1. Stripe — 🟡 live, but half-wired
+## 1. Stripe — 🟢 test mode live, webhooks working (2026-12-07)
 
-Charges work. **Webhooks do not.**
-
-`STRIPE_WEBHOOK_SECRET` is absent, and `handleWebhook()` fails closed:
-
-```ts
-if (!secret) throw new BadRequestException('Stripe webhooks are not configured');
-```
-
-Good security posture — it does not silently skip verification — but it means
-**every Stripe webhook is rejected**. Async events never reach the app:
-`payment_intent.succeeded`, refunds settling, disputes, payout status.
-
-Payments still capture synchronously, so this is invisible in testing and
-becomes visible in production as payment records that never reach their final
-state.
+**Shared account.** One Stripe account serves FAIRSVIA and RideVela (owner's
+decision, 2026-12-07): `acct_1UfNVHLN8viAWqzZ`, a **US** account, sandbox / test
+mode. Everything FAIRSVIA creates is tagged `metadata[app]=fairsvia` and ride
+payments are described "FAIRSVIA – Ride <tripId>" / "FAIRSVIA – Tip …"
+(`stripe-payment.provider.ts`, `STRIPE_APP_TAG`), so the two apps can be told
+apart in the dashboard. Webhooks for the other app's objects match no row
+here and are no-ops.
 
 | Key | State |
 | --- | --- |
-| `STRIPE_SECRET_KEY` | SET (test) |
-| `STRIPE_PUBLISHABLE_KEY` | SET (test) |
-| `STRIPE_WEBHOOK_SECRET` | **absent — the gap** |
-| `STRIPE_CONNECT_RETURN_URL` | defaults to `fairsvia-driver://connect/return` |
-| `STRIPE_CONNECT_REFRESH_URL` | defaults to `fairsvia-driver://connect/refresh` |
+| `STRIPE_SECRET_KEY` | SET (`sk_test_`, backend/.env, gitignored) |
+| `STRIPE_PUBLISHABLE_KEY` | **empty — needed for the rider app's card screen** |
+| `STRIPE_WEBHOOK_SECRET` | SET (Stripe CLI signing secret; stable per account) |
+| `STRIPE_CONNECT_RETURN_URL` | `fairsviaapp-driver://connect/return` |
+| `STRIPE_CONNECT_REFRESH_URL` | `fairsviaapp-driver://connect/refresh` |
 
-**To finish:**
-1. Create a webhook endpoint in the Stripe dashboard → `POST /api/v1/payments/webhook`
-2. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`
-3. Recreate the container; confirm a test event is accepted
-4. Note: the endpoint must be publicly reachable over **HTTPS** — blocked on TLS
-5. Before going live: swap test keys for live keys, and verify the two Connect
-   deep-link URLs match the shipped driver app scheme
+**Webhooks in dev:** the opt-in `stripe_listener` compose service (Stripe CLI)
+forwards `payment_intent.succeeded`, `payment_intent.payment_failed` and
+`account.updated` to `/api/v1/payments/webhook` — no public URL needed:
+`cd infra && docker compose -p fairsvia --profile stripe up -d`.
+Production instead needs a dashboard webhook endpoint on the public HTTPS
+domain, with its own signing secret.
+
+**Verified 2026-12-07** (`tools/fake-driver-simulator`,
+`STRIPE_SECRET_KEY=sk_test_… TIP=50 node full-ride.mjs`): Stripe test card
+saved through a real SetupIntent, ride authorised + captured in INR, ₹50 tip
+charged, ₹5 admin refund, all four webhook deliveries 200, every object tagged
+`app=fairsvia` in Stripe.
+
+**Known limits of a US account charging INR:**
+- Every card charge must be worth at least **US$0.50 (~₹45)**. The India tip
+  preset ₹20 and any custom tip under ~₹45 are **rejected by Stripe** (seen:
+  "Amount must convert to at least 50 cents. ₹25.00 converts to approximately
+  $0.27"). Needs a product decision (presets ₹50/100/200, or a clear minimum).
+- Live payments for an Indian business: Stripe India is invite-only for new
+  businesses and Connect payouts to Indian bank accounts are not available,
+  so live go-live likely needs an Indian gateway (Razorpay/Cashfree). Test
+  mode is unaffected.
+
+**Before going live:** live keys, two dashboard webhooks on HTTPS to
+`/api/v1/payments/webhook` — one for the account's own events
+(`payment_intent.succeeded`, `payment_intent.payment_failed`) and one for
+**connected accounts** (`account.updated`) — with both signing secrets in
+`STRIPE_WEBHOOK_SECRET`, comma-separated; verify the two
+Connect deep-link URLs match the shipped driver app scheme.
 
 ---
 
@@ -102,10 +117,13 @@ every call fell back to OSRM.
 
 ## 3. Google FCM (push) — 🔴 mock — **release blocker**
 
-Boot log confirms: `Using MOCK push provider (no FCM_SERVER_KEY set)`.
+Update 2026-12-09: the app side is now wired too (token registration on
+sign-in, unregister on sign-out), so the only thing missing is a Firebase
+project and its settings. Full status and the go-live steps:
+**[push-notifications.md](push-notifications.md)**.
 
-No "your driver is arriving" on **either** platform. This is P0 #3 in the iOS
-audit and blocks both stores in practice.
+Without `FCM_SERVICE_ACCOUNT_JSON` the backend uses the mock provider, so no
+push reaches a phone on **either** platform. This was P0 #3 in the iOS audit.
 
 | Key | State |
 | --- | --- |
@@ -124,8 +142,8 @@ service account. `FcmPushProvider` already implements HTTP v1 with OAuth.
 4. Apple Developer → create an **APNs auth key** (.p8), upload to Firebase
 5. Add `GoogleService-Info.plist` to the iOS app
 6. Add the `aps-environment` entitlement
-7. Wire `firebase_messaging` client-side registration — **the backend token
-   endpoint exists; the client side is not wired** (iOS audit P0 #3)
+7. Pass the iOS App ID as `FIREBASE_APP_ID` in the iOS build (the
+   client-side registration is wired since 2026-12-09)
 
 Steps 4–7 need a Mac and cannot be done or verified on this server.
 
@@ -205,6 +223,35 @@ written — it is a compliance and commercial one:
 
 ---
 
+## 7. Email sign-in over SMTP — 🟢 live (2026-12-07)
+
+The apps sign in **by email**: `POST /auth/email/request` emails a 6-digit
+code, `POST /auth/email/verify` signs in (and creates the account on first
+sign-in). Phone is now an optional contact number for rider-driver calls,
+asked for on first setup (required for drivers). Phone/SMS sign-in still
+exists behind `LOGIN_CHANNELS` and a `--dart-define=LOGIN_METHOD=phone` app
+build, for when Twilio is set up.
+
+| Setting (`backend/.env`) | Value |
+| --- | --- |
+| `EMAIL_PROVIDER` | `smtp` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | `smtp.gmail.com` / `587` / `false` (STARTTLS required) |
+| `SMTP_USER` | the Google Workspace mailbox |
+| `SMTP_PASS` | a Google **App Password** (2-Step Verification on); spaces ignored |
+| `SMTP_FROM` | `"FAIRSVIA <mailbox>"`: the display name sets the brand in the inbox |
+| `LOGIN_CHANNELS` | `email,phone` in dev (simulators sign in by phone); production defaults to `email` |
+| `ADMIN_EMAILS` | emails promoted to admin on sign-in |
+
+- Codes are hashed in Redis (`otp:email:<addr>`), 5 requests per address per
+  TTL, the same attempt limit as SMS. The code is echoed back only with the mock
+  provider outside production. A failed send returns 502 and leaves no code.
+- Production refuses to boot with email sign-in on and a mock/incomplete email
+  provider.
+- `GET /admin/diagnostics/probe` logs in to the SMTP server (it never sends).
+- Gmail limits: Workspace sends about 2,000 messages a day per mailbox. Move to
+  SES/another relay before that matters; only `EMAIL_PROVIDER` and its settings change.
+- The same mailbox serves RideVela with `SMTP_FROM="RideVela <mailbox>"`.
+
 ## Recommended order
 
 | Order | Connector | Effort | Gated by |
@@ -213,7 +260,7 @@ written — it is a compliance and commercial one:
 | 2 | **AWS SES production access** — request now | ~24h wait | external approval |
 | 3 | **AWS SNS/SES** — flip the two switches | minutes | nothing |
 | 4 | **FCM Android** — service account JSON | ~1 hour | Firebase access |
-| 5 | **Stripe webhooks** — signing secret | ~30 min | needs public HTTPS |
+| 5 | **Stripe webhooks** — ✅ dev done via Stripe CLI; prod needs dashboard endpoint | ~30 min | needs public HTTPS |
 | 6 | **Google Maps** — quota cap, billing alert, key restriction | ~1 hour | nothing |
 | 7 | **FCM iOS** — APNs key, plist, entitlement, client wiring | ~half day | **needs a Mac** |
 | 8 | **Stripe live keys** — swap test → live | ~30 min | launch readiness |
