@@ -78,6 +78,10 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   }
 
   StreamSubscription<Position>? _posSub;
+  // True while _startStreamingLocation is awaiting permission: the bloc
+  // listener calls it on every state change while online, and two overlapping
+  // starts would subscribe twice.
+  bool _startingStream = false;
   // Presence heartbeat: geolocator only emits when the driver MOVES
   // (distanceFilter), so a driver parked waiting for rides stops pinging and
   // gets evicted from the dispatch pool — the app still says "Online" but new
@@ -196,6 +200,11 @@ class _DriverHomeViewState extends State<_DriverHomeView>
     if (state == AppLifecycleState.resumed) {
       _resumeSocket();
       unawaited(_recheckLocationIssue());
+      // The location stream can die while the app is in the background (see
+      // _startStreamingLocation). Back in the foreground it may start again.
+      if (_posSub == null && context.read<DriverCubit>().state.isOnline) {
+        unawaited(_startStreamingLocation());
+      }
     }
   }
 
@@ -240,33 +249,54 @@ class _DriverHomeViewState extends State<_DriverHomeView>
   }
 
   Future<void> _startStreamingLocation() async {
-    if (_posSub != null) return;
+    if (_posSub != null || _startingStream) return;
     // Browser geolocation needs HTTPS and isn't available in the web preview;
     // skip GPS streaming there so going online still works for UI testing.
     if (kIsWeb) return;
-    if (!await ensureLocationPermission()) return;
+    _startingStream = true;
+    try {
+      if (!await ensureLocationPermission()) return;
+      if (!mounted || _posSub != null) return;
 
-    // Push ONE fix immediately so a stationary driver (parked, waiting for
-    // rides — the normal case) enters the dispatch pool right away. The position
-    // stream below uses a distanceFilter, so it only emits AFTER the driver
-    // moves — without this initial fix a still driver is never indexed and never
-    // receives offers. (Skipped in mock mode: that stream emits immediately.)
-    if (!_isMockLocation) await _sendCurrentFix();
-
-    _posSub = driverPositionStream().listen((pos) {
-      if (!mounted) return;
-      setState(() => _myLocation = LatLng(pos.latitude, pos.longitude));
-      context.read<DriverCubit>().sendLocation(
-        pos.latitude,
-        pos.longitude,
-        heading: pos.heading,
-        speed: pos.speed,
-        accuracy: pos.accuracy,
-        at: pos.timestamp,
+      // Subscribe FIRST. On Android the stream runs as a foreground service,
+      // and Android 12+ only lets an app start one while it is in the
+      // foreground. This used to wait for the one-off fix below first (up to
+      // 10 s indoors); a driver who tapped Go online and switched to a maps app
+      // in that window got "startForeground() not allowed", and stayed online
+      // with no background GPS until they went offline and on again.
+      _posSub = driverPositionStream().listen(
+        (pos) {
+          if (!mounted) return;
+          setState(() => _myLocation = LatLng(pos.latitude, pos.longitude));
+          context.read<DriverCubit>().sendLocation(
+            pos.latitude,
+            pos.longitude,
+            heading: pos.heading,
+            speed: pos.speed,
+            accuracy: pos.accuracy,
+            at: pos.timestamp,
+          );
+          // Keep the drawn line on the road actually being driven.
+          unawaited(_maybeReroute(context.read<DriverCubit>().state));
+        },
+        // The service could not start or was stopped (e.g. started from the
+        // background after all). Drop the subscription so returning to the
+        // app starts it again, instead of holding a dead one forever.
+        onError: (Object e) {
+          _posSub?.cancel();
+          _posSub = null;
+        },
       );
-      // Keep the drawn line on the road actually being driven.
-      unawaited(_maybeReroute(context.read<DriverCubit>().state));
-    });
+
+      // Push ONE fix immediately so a stationary driver (parked, waiting for
+      // rides — the normal case) enters the dispatch pool right away. The
+      // position stream uses a distanceFilter, so it only emits AFTER the driver
+      // moves. (Skipped in mock mode: that stream emits immediately.)
+      if (!_isMockLocation) unawaited(_sendCurrentFix());
+    } finally {
+      _startingStream = false;
+    }
+    if (_posSub == null) return;
     // Keep presence fresh while parked — well under the backend's stale window.
     _heartbeat?.cancel();
     _heartbeat = Timer.periodic(const Duration(seconds: 15), (_) {
