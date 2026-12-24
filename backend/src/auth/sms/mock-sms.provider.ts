@@ -8,6 +8,8 @@ import { SmsProvider } from './sms-provider.interface';
 @Injectable()
 export class MockSmsProvider implements SmsProvider {
   private readonly logger = new Logger('MockSMS');
+  /** Logs only; no text is ever delivered. */
+  readonly delivers = false;
 
   async sendOtp(phone: string, code: string): Promise<void> {
     // Only ever reveal the code outside production (this provider is barred from

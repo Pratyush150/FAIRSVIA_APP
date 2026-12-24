@@ -50,6 +50,7 @@ class SosResult {
     required this.contactsTotal,
     required this.repeat,
     required this.emergencyNumbers,
+    this.textAlerts = true,
   });
 
   factory SosResult.fromJson(Map<String, dynamic> j) => SosResult(
@@ -57,6 +58,8 @@ class SosResult {
         contactsNotified: (j['contactsNotified'] as num?)?.toInt() ?? 0,
         contactsTotal: (j['contactsTotal'] as num?)?.toInt() ?? 0,
         repeat: j['repeat'] as bool? ?? false,
+        // Older servers don't send it; they only ran with a real provider.
+        textAlerts: j['textAlerts'] as bool? ?? true,
         emergencyNumbers: ((j['emergencyNumbers'] as List?) ?? const [])
             .cast<Map<String, dynamic>>()
             .map(EmergencyNumber.fromJson)
@@ -71,6 +74,10 @@ class SosResult {
   /// texted again.
   final bool repeat;
   final List<EmergencyNumber> emergencyNumbers;
+
+  /// False while the server can't send texts (SMS not set up): contacts were
+  /// not texted, whatever [contactsNotified] says, and the UI must say so.
+  final bool textAlerts;
 }
 
 /// Safety toolkit: SOS, local emergency numbers, emergency contacts.
@@ -87,6 +94,12 @@ class SafetyRemoteDataSource {
           data: {'lat': ?lat, 'lng': ?lng},
         );
         return SosResult.fromJson(res.data ?? const {});
+      });
+
+  /// Whether SOS texts to emergency contacts are switched on server-side.
+  Future<bool> textAlertsLive() => _guard(() async {
+        final res = await _dio.get<Map<String, dynamic>>('/safety/config');
+        return res.data?['textAlerts'] as bool? ?? true;
       });
 
   Future<List<EmergencyNumber>> emergencyNumbers() => _guard(() async {

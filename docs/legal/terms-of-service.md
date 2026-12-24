@@ -88,8 +88,9 @@ ride offers to accept.
 ### Booking for someone else
 
 You may book a ride for another adult. You are responsible for the trip and its
-payment, and you confirm that they agreed to us texting them the trip details
-and start code and to the Driver seeing their name and number.
+payment. You give them the start code shown in your app. You confirm that they
+agreed to the Driver seeing their name and number and, where we offer text
+messaging, to us texting them trip updates.
 
 ## 4. Drivers
 
@@ -135,7 +136,7 @@ think we got it wrong.
 
 We send you messages needed to use the Service: sign-in codes, trip and payment
 updates, receipts, safety alerts and account notices, by push notification,
-email, and (for safety features) text message. You can turn push notifications
+email, and, once we switch it on, text message (for safety features). You can turn push notifications
 off in your phone's settings; sign-in codes and receipts are part of the
 Service. We do not send marketing messages.
 

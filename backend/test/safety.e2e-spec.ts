@@ -165,6 +165,48 @@ describe('Safety / SOS (e2e)', () => {
     expect(metrics.text).toMatch(/sos_alerts_total\{role="rider"\} [1-9]/);
   });
 
+  it('with the mock SMS provider it texts nobody and says so', async () => {
+    const mutable = sms as { delivers?: boolean };
+    const rider = await login(phone());
+    await request(server)
+      .post('/api/v1/users/me/emergency-contacts')
+      .set(rider.auth)
+      .send({ name: 'Mum', phone: '+998901110003' })
+      .expect(201);
+    const trip = await prisma.trip.create({
+      data: {
+        riderId: rider.id,
+        status: 'in_progress',
+        pickupLat: 41.3,
+        pickupLng: 69.24,
+        dropoffLat: 41.31,
+        dropoffLng: 69.25,
+      },
+    });
+    const live = await request(server).get('/api/v1/safety/config').set(rider.auth).expect(200);
+    expect(live.body.textAlerts).toBe(true);
+
+    mutable.delivers = false;
+    try {
+      sent.length = 0;
+      const cfg = await request(server).get('/api/v1/safety/config').set(rider.auth).expect(200);
+      expect(cfg.body.textAlerts).toBe(false);
+      const res = await request(server)
+        .post(`/api/v1/trips/${trip.id}/sos`)
+        .set(rider.auth)
+        .send({ lat: 41.3, lng: 69.24 })
+        .expect(201);
+      expect(res.body).toMatchObject({ contactsNotified: 0, contactsTotal: 1, textAlerts: false });
+      expect(sent).toHaveLength(0);
+      const incident = await prisma.safetyIncident.findUniqueOrThrow({
+        where: { id: res.body.incidentId },
+      });
+      expect(incident.contactsNotified).toBe(0);
+    } finally {
+      delete mutable.delivers;
+    }
+  });
+
   it('ops see open incidents first and can acknowledge then resolve them', async () => {
     const rider = await login(phone());
     const trip = await prisma.trip.create({

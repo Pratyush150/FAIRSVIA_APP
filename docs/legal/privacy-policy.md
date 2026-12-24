@@ -73,7 +73,7 @@ FAIRSVIA is offered in the United States. It is not intended for people under
 | Your device location while you are booking and during your trip (only while the app is in use) | Finding your pickup, showing nearby cars and your trip's progress |
 | Trip history: route, times, fare, tip, promo used | Receipts, support, disputes, safety |
 | Payment cards (held by Stripe, see "Payments") | Paying for trips |
-| Name and mobile number of a person you book a ride for | So the driver can find them, and so we can text them the ride's start code |
+| Name and mobile number of a person you book a ride for | So the driver can find them, and to send them trip updates by text where text messaging is available |
 | Favourite drivers | Offering your trip to them first when possible |
 
 ### Drivers
@@ -82,7 +82,7 @@ FAIRSVIA is offered in the United States. It is not intended for people under
 |---|---|
 | Precise location while you are **online**, including while the app is in the background (an ongoing notification shows it is running). Never while you are offline | Matching you with nearby riders, showing your approach and trip to the rider, fare calculation, safety |
 | Vehicle make, model, colour, plate number; driver's licence number | Shown to riders so they get in the right car; eligibility |
-| Background-check status (from our screening provider, with your separate consent) | Eligibility to drive on FAIRSVIA |
+| Background-check status, only if we run a check (through our screening provider, and only with your separate consent). Until we offer checks, our team reviews eligibility instead | Eligibility to drive on FAIRSVIA |
 | Offers received, accepted and declined; time online; trips; earnings, tips, fees and payouts | Paying you correctly; showing you your earnings and online time; incentives; safety limits on continuous driving |
 | Payout account (opened and held by Stripe) | Sending you your earnings |
 
@@ -139,8 +139,10 @@ alone.
   calls you); in-app chat does not show numbers. When you book for someone
   else, the driver sees that passenger's name and number.
 - **People you choose to involve:** your emergency contacts if you press SOS
-  (they get a text with your location, the car and plate, and the trip's
-  destination); people you send a trip-sharing link to.
+  and text alerts are switched on (they get a text with your location, the car
+  and plate, and the trip's destination; until text alerts are on, the app
+  tells you your contacts were not texted, and nothing is sent to them);
+  people you send a trip-sharing link to.
 - **Service providers** that process information for us, under contracts that
   limit their use of it:
   - **Stripe** (payments, saved cards, driver payout accounts);
@@ -150,10 +152,10 @@ alone.
     policy;
   - **our email delivery provider** (sign-in codes, receipts, account
     messages);
-  - **our SMS provider** (texts to emergency contacts and to passengers booked
-    by someone else);
-  - **Checkr** (driver background checks, only with the driver's separate
-    consent and the disclosures the law requires);
+  - **our SMS provider**, once text messaging is switched on (texts to
+    emergency contacts and to passengers booked by someone else);
+  - **Checkr**, if we run driver background checks (only with the driver's
+    separate consent and the disclosures the law requires);
   - **Sentry** (error monitoring), only while we have it switched on;
   - our hosting and infrastructure providers, including Cloudflare (network
     security and delivery).
@@ -227,8 +229,8 @@ can contact your state Attorney General.
 section 1: identifiers (name, email, mobile number, account and device IDs, IP
 address), commercial information (trips, payments), geolocation, internet and
 device activity (errors, app version), audio-visual information (profile photo),
-professional information for drivers (licence, vehicle, background-check
-status), and sensitive information (precise geolocation, account sign-in). We
+professional information for drivers (licence, vehicle, and background-check
+status where a check was run), and sensitive information (precise geolocation, account sign-in). We
 collected them from you, your device, the other person on your trip, and the
 providers in section 3, for the purposes in section 2, and disclosed them for
 business purposes only to the recipients in section 3. We have not sold or

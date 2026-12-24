@@ -38,7 +38,10 @@ export class SafetyController {
   /** Local emergency numbers for the SOS sheet (per launch country). */
   @Get('safety/config')
   safetyConfig() {
-    return { emergencyNumbers: this.safety.emergencyNumbers() };
+    return {
+      emergencyNumbers: this.safety.emergencyNumbers(),
+      textAlerts: this.safety.textAlertsLive(),
+    };
   }
 
   @Get('users/me/emergency-contacts')

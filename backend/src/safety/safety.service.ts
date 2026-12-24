@@ -49,6 +49,13 @@ export class SafetyService {
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
   ) {}
 
+  /** Whether SOS texts to emergency contacts really go out: false while the
+   *  SMS provider is the mock (it only logs). The apps say so instead of
+   *  claiming contacts were texted. */
+  textAlertsLive(): boolean {
+    return this.sms.delivers !== false;
+  }
+
   emergencyNumbers(): { label: string; number: string }[] {
     return this.config.get('emergencyNumbers') ?? [];
   }
@@ -177,6 +184,15 @@ export class SafetyService {
     );
 
     const message = this.contactMessage(role, trip, input);
+    if (!this.textAlertsLive()) {
+      // Mock SMS: nothing would reach the contacts, so report none texted.
+      if (contacts.length > 0) {
+        this.logger.warn(
+          `SOS ${incident.id}: ${contacts.length} emergency contact(s) NOT texted (SMS provider is the mock)`,
+        );
+      }
+      return this.result(incident.id, 0, contacts.length, false);
+    }
     const sent = await Promise.all(
       contacts.map((c) =>
         this.sms.sendMessage(c.phone, message).then(
@@ -207,6 +223,7 @@ export class SafetyService {
       contactsNotified: notified,
       contactsTotal: total,
       repeat,
+      textAlerts: this.textAlertsLive(),
       emergencyNumbers: this.emergencyNumbers(),
     };
   }

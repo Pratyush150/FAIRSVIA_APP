@@ -363,7 +363,7 @@ class _BookForSomeoneElseRow extends StatelessWidget {
                 style: theme.textTheme.bodyMedium,
               ),
               Text(
-                'They get the start code by text',
+                'Give them the start code shown in your app',
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -503,8 +503,8 @@ Future<TripPassenger?> _askPassenger(
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'We text them the start code and let you know when the '
-                'driver arrives. You still pay and can track the ride.',
+                'Give them the start code shown in your app once a driver '
+                'is on the way. You still pay and can track the ride.',
                 style: Theme.of(ctx).textTheme.bodySmall,
               ),
             ],
