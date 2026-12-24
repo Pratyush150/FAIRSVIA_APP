@@ -1,4 +1,9 @@
-import { BadGatewayException, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import {
   GeoProvider,
   LatLng,
@@ -9,6 +14,14 @@ import {
 import { haversineMeters } from './geo.util';
 import { formatFreeTextAddress, formatNominatimReverse } from './place-label';
 import { BRAND_NAME } from '../common/brand';
+
+/** How far (m) OSRM may move a point to reach a road before the point is
+ *  treated as outside the loaded map. Generous: a pickup inside a large campus
+ *  is still well under it. */
+export function osrmMaxSnapM(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.OSRM_MAX_SNAP_M);
+  return Number.isFinite(n) && n > 0 ? n : 2000;
+}
 
 /**
  * Self-hostable OpenStreetMap provider: OSRM for road-following routes and
@@ -113,6 +126,20 @@ export class OsmGeoProvider implements GeoProvider {
     const data = await this.getJson(url);
     if (data.code !== 'Ok' || !(data.routes ?? [])[0]) {
       throw new BadGatewayException(`No route found (${data.code ?? 'unknown'})`);
+    }
+    // OSRM never says "outside my map": it snaps each point to the nearest
+    // road it has, however far away, and answers Ok. Two points outside the
+    // loaded region snap to the same edge and come back as a 0 m route, which
+    // would price a real trip at the minimum fare. Refuse instead.
+    const maxSnap = osrmMaxSnapM();
+    const snapped = ((data.waypoints ?? []) as Array<{ distance?: number }>)
+      .map((w) => Number(w.distance))
+      .filter((d) => Number.isFinite(d));
+    if (snapped.some((d) => d > maxSnap)) {
+      throw new UnprocessableEntityException({
+        code: 'OUTSIDE_SERVICE_AREA',
+        message: 'That address is outside the area we serve.',
+      });
     }
     const route = data.routes[0];
     return {
