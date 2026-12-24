@@ -58,7 +58,10 @@ below refuses to make a store build.
       changed after the first upload.
 - [ ] Store listing: name, short and full description, icon (512 px), feature
       graphic (1024×500), phone screenshots.
-- [ ] Privacy policy URL (public); the same URL as `PRIVACY_URL`.
+- [ ] Privacy policy URL: `https://api.fairsvia.com/api/v1/public/privacy`
+      (terms: `.../public/terms`), served from docs/legal/*.md (commit 0bf3298
+      and later). The text still needs counsel review: the owner's call before
+      submitting for production review.
 - [ ] Data safety form: email, phone, name, precise location (driver: also
       while the app is in the background, through a foreground service; the
       app does not hold the background-location permission), payment info
@@ -71,19 +74,34 @@ below refuses to make a store build.
       account is deleted exactly as in the app.
 - [ ] Content rating questionnaire; target audience (18+).
 - [ ] App access: reviewers sign in with a fixed code (store-review login).
-      In `backend/.env.prod` (never in git) set
-      `REVIEW_LOGIN_EMAILS=<one address per app, e.g. play-review-rider@fairsvia.com,play-review-driver@fairsvia.com>`
-      and `REVIEW_LOGIN_CODE=<6 random digits>`, then recreate the backend
-      containers. For those addresses no email is sent and that code is
-      accepted; it is still rate- and attempt-limited and never works for an
-      admin. In Play Console -> App content -> App access choose "All or
-      some functionality is restricted" and give: the email address, the
-      code, and the steps ("Enter the email, tap Continue, enter the code").
-      Production has `DRIVER_AUTO_VERIFY` off, so sign in once as the driver
-      reviewer, complete onboarding (vehicle, plate, documents), and verify
-      it in the admin console; otherwise the reviewer waits on "pending
-      approval" and can't go online. Clear both settings
-      after review if you prefer; the accounts stay.
+      **Set on production 2026-12-24:** `REVIEW_LOGIN_EMAILS=play-review@fairsvia.com`
+      plus `REVIEW_LOGIN_CODE` in the VM's `backend/.env.prod` (never in git;
+      the code is in the owner's private reviewer-logins file). For that
+      address no email is sent and the code is accepted; still rate- and
+      attempt-limited, never for an admin.
+      In Play Console -> App content -> App access choose "All or some
+      functionality is restricted", add one set of instructions per app:
+      - Name: `Reviewer sign-in`. Username: `play-review@fairsvia.com`.
+        Password: the 6-digit code.
+      - Instructions (rider): "Open the app, enter the email address above,
+        tap Continue, then enter the 6-digit code. No email is sent to this
+        address; the code is fixed for review. Location: allow while using the
+        app. Booking a ride works; whether a driver accepts depends on
+        drivers being online in Miami, FL."
+      - Instructions (driver): "Open the app, enter the email address above,
+        tap Continue, then enter the 6-digit code. The account is already
+        approved with a vehicle; tap Go online. Location: allow while using
+        the app; the driver app shows an ongoing notification while online."
+      One address serves both apps: signing in to the driver app and
+      completing onboarding makes the account a driver, and it can still use
+      the rider app. Cleaner: add a second address (e.g.
+      `play-review-driver@fairsvia.com`) to `REVIEW_LOGIN_EMAILS` for the
+      driver app.
+      **Before submitting:** sign in once in the driver app as the reviewer,
+      set up the vehicle, and approve the driver in the admin console
+      (production has `DRIVER_AUTO_VERIFY` off). Otherwise the reviewer sees
+      "Documents are not verified yet" and can't go online (seen on
+      production 2026-12-24 with a new account).
 - [ ] Driver app: **no background-location declaration is needed**. The app
       does not request `ACCESS_BACKGROUND_LOCATION` (removed from the manifest
       on 2026-12-15); location while backgrounded runs on the "while using"
@@ -99,18 +117,25 @@ below refuses to make a store build.
       again and removes a favourite. Account -> Blocked people lists and
       unblocks. Someone has to read those tickets: that is the moderation
       Play expects.
-- [ ] Build checks done on 2026-12-15 release APKs (both apps): targetSdk 36;
-      no `AD_ID`, `READ_CONTACTS` or `ACCESS_BACKGROUND_LOCATION`;
-      `usesCleartextTraffic=false` with an https API; every 64-bit `.so`
-      16 KB-aligned (zip and ELF LOAD); no edge-to-edge opt-out. Seen on an
-      Android 15 emulator (which already enforces edge-to-edge at targetSdk
-      35+), not on an Android 16 device.
+- [x] Release AABs built 2026-12-24 from 0bf3298 with
+      `tools/release/build-android.sh rider driver` (MARKET=us,
+      API https://api.fairsvia.com/api/v1, PRIVACY_URL/TERMS_URL above, real
+      Firebase config): `dist/android/fairsvia-{rider,driver}-release.aab`,
+      versionName 1.0.0, versionCode 1. Checked: signed with the upload key
+      (SHA-1 `50:59:2F:2C:4B:E7:07:BC:A5:17:FB:39:7A:2B:E9:14:13:5C:05:67`);
+      targetSdk 36; no `AD_ID`, `READ_CONTACTS` or
+      `ACCESS_BACKGROUND_LOCATION`; `usesCleartextTraffic=false`; every 64-bit
+      `.so` has 16 KB ELF LOAD alignment and the bundletool universal APK
+      passes `zipalign -c -P 16`. The universal APK ran on the Android 15
+      emulator against production (email sign-up, map, search, quote).
+      Maps app-key restriction: Play re-signs with its own app-signing key,
+      so add **both** SHA-1s: the upload key above and Play Console ->
+      Setup -> App signing -> "App signing key certificate" after the first
+      upload. Bump `version:` in each pubspec (or `BUILD_NUMBER`) for every
+      later upload.
 - [ ] Upload the `.aab` files to **Internal testing** first, install from Play,
       check, then promote.
 
 ## Not done here
 
-- No build has been made with the real server address, Firebase settings or
-  policy URLs: they do not exist yet. The trial build (2026-12-09) used
-  placeholders and checks only that building and signing work.
 - iOS / App Store: needs a Mac (CLAUDE.md rule 2).

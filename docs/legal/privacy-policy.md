@@ -28,10 +28,19 @@ the FAIRSVIA Rider app, the FAIRSVIA Driver app or our web pages, why we
 collect it, who we share it with, how long we keep it, and the choices and
 rights you have.
 
-**Who we are.** FAIRSVIA is operated by STG Freight Services Inc, doing
+**Who we are.** FAIRSVIA is operated by STG FREIGHT SERVICES INC, doing
 business as Pelican Containers, 1111 Kane Concourse, Suite 518, Bay Harbor
 Islands, FL 33154, United States ("FAIRSVIA", "we", "us"). Questions about
-this policy or your information: **support@fairsvia.com**.
+this policy or your information: **support@ridevela.com**.
+
+**In short (the same facts as our Google Play "Data safety" entry).**
+We collect your email address, name, phone number (drivers; optional for
+riders), precise location (riders while the app is in use; drivers while
+online, also in the background), trip and payment history, in-app messages,
+ratings, support and safety reports, and crash and device diagnostics. We use
+them to run rides, payments, safety and support. We do not sell your data or
+use it for advertising. All data is encrypted in transit. You can delete your
+account and its personal data in the app or on the web (section 5).
 
 FAIRSVIA is offered in the United States. It is not intended for people under
 18, and we do not knowingly collect information from children (see section 8).
@@ -206,7 +215,7 @@ you may have the right to:
 - **appeal** if we decline your request;
 - not be **discriminated against** for using these rights.
 
-To make a request, email **support@fairsvia.com** from the email address on
+To make a request, email **support@ridevela.com** from the email address on
 your account (or tell us that address so we can verify you). An authorized
 agent may make a request for you with your signed permission; we will still
 verify your identity with you. We answer within 45 days, and tell you if we need
@@ -238,7 +247,7 @@ the authorities as the law requires.
 FAIRSVIA is for people 18 and older. Riders must be 18 or older to have an
 account. We do not knowingly collect personal information from children under
 13 (or under 16 where state law sets that age); if you believe a child has
-given us information, email support@fairsvia.com and we will delete it.
+given us information, email support@ridevela.com and we will delete it.
 
 ## 9. Changes
 
@@ -247,6 +256,6 @@ changes we will tell you in the app or by email before they take effect.
 
 ## 10. Contact
 
-STG Freight Services Inc, dba Pelican Containers · 1111 Kane Concourse,
+STG FREIGHT SERVICES INC, dba Pelican Containers · 1111 Kane Concourse,
 Suite 518, Bay Harbor Islands, FL 33154, United States ·
-**support@fairsvia.com**
+**support@ridevela.com**

@@ -18,7 +18,7 @@
 
 **Effective date:** [EFFECTIVE DATE]
 
-These Terms are an agreement between you and STG Freight Services Inc, doing
+These Terms are an agreement between you and STG FREIGHT SERVICES INC, doing
 business as Pelican Containers, 1111 Kane Concourse, Suite 518, Bay Harbor
 Islands, FL 33154 ("FAIRSVIA", "we", "us"), and govern your use of the FAIRSVIA
 Rider app, the FAIRSVIA Driver app and our web pages (the "Service"). By
@@ -82,7 +82,7 @@ ride offers to accept.
   trips, the fees described above, and tips you add. We may place a temporary
   authorisation hold for the quoted fare when you book.
 - Tips are optional and go to the Driver in full.
-- If you think a charge is wrong, contact support@fairsvia.com within 30 days.
+- If you think a charge is wrong, contact support@ridevela.com within 30 days.
   We will look at the trip record and refund what was charged in error.
 
 ### Booking for someone else
@@ -125,7 +125,7 @@ and start code and to the Driver seeing their name and number.
 - Ride start codes, SOS, trip sharing and emergency contacts are tools to help
   you, not a substitute for emergency services. **In an emergency, call 911.**
 - Ratings must be honest. Report safety concerns through the app's safety tools
-  or support@fairsvia.com.
+  or support@ridevela.com.
 
 We may suspend or close an account that breaks these Terms, puts anyone at
 risk, or is used for fraud, after reviewing the facts. Contact support if you
@@ -174,7 +174,7 @@ FAIRSVIA.
 
 ## 11. Disputes and governing law
 
-Please contact support@fairsvia.com first; most issues can be resolved quickly.
+Please contact support@ridevela.com first; most issues can be resolved quickly.
 These Terms are governed by the laws of the State of Florida and applicable US
 federal law, without regard to conflict-of-law rules. Any dispute that is not
 resolved informally will be brought in the state or federal courts located in
@@ -199,6 +199,6 @@ not parties to these Terms and are not responsible for the Service.
 
 ## 14. Contact
 
-STG Freight Services Inc, dba Pelican Containers · 1111 Kane Concourse,
+STG FREIGHT SERVICES INC, dba Pelican Containers · 1111 Kane Concourse,
 Suite 518, Bay Harbor Islands, FL 33154, United States ·
-**support@fairsvia.com**
+**support@ridevela.com**
